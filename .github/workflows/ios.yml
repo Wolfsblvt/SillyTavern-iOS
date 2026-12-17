@@ -1,0 +1,37 @@
+name: iOS build and test
+run-name: iOS build and test · ${{ github.ref_name }}
+
+# Builds the app without signing and runs its tests on an iOS simulator.
+# Manual dispatch only: while this repository is private every macOS minute is billed to Wolf,
+# so each run is a deliberate, batched step (docs/DECISIONS.md D17). Signing and device delivery
+# belong to the Wolf Ops signing lane, not this workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and test on a simulator
+        run: ./scripts/ci-ios.sh
+
+      - name: Keep the test results and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-test-results
+          path: artifacts/test/
+          retention-days: 7
+          if-no-files-found: ignore

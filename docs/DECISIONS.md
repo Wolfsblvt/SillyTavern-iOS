@@ -117,3 +117,29 @@ The SillyTavern look, the iOS look, all themes, text sizes and every function st
 **Decision:** The conversation's quick-access sheet holds the connection profile, sampler preset, reasoning effort and temperature. Persona is switched in Settings, not mid-chat. World Info opens in full SillyTavern until it has its own mobile design.
 
 **Why:** Wolf: "Connection profile and AI sampler settings is the most obvious one. People regularly tune those." And: "Persona, I don't think get switched that often in a chat tbh." He also said World Info "is basically the heart of ST" and "we likely have to do this in a separate big planning session."
+
+## D15 — Licensed under AGPL-3.0, like SillyTavern (2026-12-17)
+
+**Decision:** The app's source is licensed under the GNU Affero General Public License v3.0, the same licence as SillyTavern.
+
+**Why:** Wolf: "Use the same license as ST."
+
+**Current consequence:** The repository carries `LICENSE`. Publication still waits for the first buildable baseline and its public-readiness check.
+
+## D16 — Change SillyTavern core instead of working around it (2026-12-17)
+
+**Decision:** When the app needs something SillyTavern lacks, such as an event, an API or a presentation mode, the change goes into SillyTavern core. It goes upstream as small, separately reviewable pull requests against `staging`, following SillyTavern's own principles. The app does not add workarounds for missing core behaviour.
+
+**Why:** Wolf is a SillyTavern maintainer: "do not hesitate to extend, add or update functionality in core SillyTavern. We can do that. Especially if it improves ST as a whole, but also if it makes our live easier for the app." And: "Do make this easy, not work on workarounds, missing events, etc. We can add stuff to core, following SillyTavern's principles. Ideally, you'd batch changes into separate PRs though, not one huge PR. To be testable and reviewable."
+
+**Superseded:** The bootstrap rule that core changes needed their own separately authorized contribution, and the Plan's preference for existing APIs over core additions.
+
+**Current consequence:** The app's minimum supported SillyTavern version is the first release that contains the core changes it relies on. Existing SillyTavern users keep backwards-compatible behaviour.
+
+## D17 — Build on GitHub-hosted macOS runners (2026-12-17)
+
+**Decision:** The app is built and tested on GitHub-hosted macOS runners through a manually dispatched workflow, following the Wolf Ops iOS build route. Signing and device or TestFlight delivery go through the Wolf Ops signing lane.
+
+**Why:** Wolf: "Use Mac builds with the Mac action runner as Ops documents for the builds. I do not own a Mac, and won't plan to anytime soon. This is the only way."
+
+**Current consequence:** No local build exists on Windows. While the repository is private, every run uses billed minutes and is batched and reported. After publication, runs on public repositories are not billed.
