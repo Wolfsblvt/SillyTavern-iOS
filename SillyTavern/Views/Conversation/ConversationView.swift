@@ -411,7 +411,8 @@ private struct Dock: View {
             }
             .accessibilityLabel("Add and open: attachments, tools and SillyTavern")
 
-            TextField("Message \(firstName)", text: $text, selection: $selection, axis: .vertical)
+            // What the user has typed stays while the server is away; sending waits for it.
+            TextField(runtime.phase == .ready ? "Message \(firstName)" : "Waiting for the server…", text: $text, selection: $selection, axis: .vertical)
                 .font(palette.font(.message))
                 .lineLimit(1...7)
                 .focused($fieldFocused)

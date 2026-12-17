@@ -234,6 +234,16 @@
         return rows.map(chatRow).sort((a, b) => (b.lastDate ?? 0) - (a.lastDate ?? 0));
     }
 
+    /** Whether the server answers the page right now. A page that is gone fails the call itself instead. */
+    async function ping() {
+        try {
+            const response = await fetch(moduleUrl('version'), { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+            return { reachable: response.ok };
+        } catch {
+            return { reachable: false };
+        }
+    }
+
     /** How many expression sprites a character has, and whether Character Expressions will show them. */
     async function sprites({ name }) {
         const response = await fetch(moduleUrl(`api/sprites/get?name=${encodeURIComponent(name)}`), { headers: ctx().getRequestHeaders() });
@@ -361,11 +371,13 @@
     async function openChat({ avatar, groupId, chat }) {
         const c = ctx();
         if (groupId) {
-            if (chat) {
-                await c.openGroupChat(groupId, chat);
-            } else {
+            // openGroupChat only switches chats within the selected group, so select the group first.
+            if (String(c.groupId) !== String(groupId)) {
                 const { openGroupById } = await load('scripts/group-chats.js');
                 await openGroupById(groupId);
+            }
+            if (chat && ctx().getCurrentChatId() !== chat) {
+                await ctx().openGroupChat(groupId, chat);
             }
             return;
         }
@@ -569,7 +581,7 @@
     // ---------- Calls from the app ----------
 
     const METHODS = {
-        snapshot, recentChats, characterChats, groupChats, sprites, quickReplies, commands, macros, aiConfig,
+        ping, snapshot, recentChats, characterChats, groupChats, sprites, quickReplies, commands, macros, aiConfig,
         chatState: async () => chatState(),
         openChat, newChat,
         send, attachFiles,

@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Observation
 import SwiftUI
 import UIKit
@@ -27,7 +28,13 @@ enum ConnectionPhase: Equatable, Sendable {
     case setup
     case ready
     case reconnecting
+    /// The session was up, but the server can't be reached right now. What's on screen stays readable,
+    /// and the app keeps trying.
+    case offline
     case failed(ConnectionFailure)
+
+    /// The native screens show the session: connected, or holding it while the connection comes back.
+    var showsSession: Bool { self == .ready || self == .reconnecting || self == .offline }
 }
 
 /// How the retained page is presented.
@@ -83,7 +90,7 @@ final class STRuntime: NSObject {
     var notice: String?
     /// The app's display settings the page applies to the transcript (see AppSettings.pageOptions).
     var pageOptions: [String: Any] = [:] {
-        didSet { if phase == .ready { setPresentation(presentation) } }
+        didSet { if phase.showsSession { setPresentation(presentation) } }
     }
 
     var bridge: STBridge { STBridge(webView: webView) }
@@ -96,6 +103,12 @@ final class STRuntime: NSObject {
     private var readyTimeout: Task<Void, Never>?
     private var deleteCommit: Task<Void, Never>?
     private let credentials: CredentialStore
+    private let network = NWPathMonitor()
+    private var offlineRetry: Task<Void, Never>?
+    /// The page has to be loaded again before it can answer: its process ended, or a reload failed.
+    private var pageNeedsLoad = false
+    /// The chat that was open when the page reloaded, to open again once it is back.
+    private var reopenAfterLoad: (subject: STSubject, chatId: String?)?
 
     init(profile: ServerProfile, credentials: CredentialStore = CredentialStore()) {
         self.profile = profile
@@ -135,6 +148,11 @@ final class STRuntime: NSObject {
         if let saved = credentials.basicAuth(for: profile.id) {
             images.basicAuthorization = saved.headerValue
         }
+        network.pathUpdateHandler = { [weak self] path in
+            let satisfied = path.status == .satisfied
+            Task { @MainActor in self?.networkChanged(satisfied: satisfied) }
+        }
+        network.start(queue: .main)
     }
 
     // MARK: Lifecycle
@@ -145,7 +163,11 @@ final class STRuntime: NSObject {
         armReadyTimeout()
     }
 
+    /// Loads the page again. The chat that was open opens again once SillyTavern is ready.
     func reconnect() {
+        if reopenAfterLoad == nil, let subject = chat.subject {
+            reopenAfterLoad = (subject, chat.chatId)
+        }
         phase = snapshot == nil ? .loading : .reconnecting
         if webView.url == nil {
             webView.load(URLRequest(url: profile.url))
@@ -157,8 +179,62 @@ final class STRuntime: NSObject {
 
     func disconnect() {
         readyTimeout?.cancel()
+        offlineRetry?.cancel()
+        network.cancel()
         webView.stopLoading()
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
+    }
+
+    // MARK: Connection health
+
+    /// Asks the server, through the page, whether it answers, and moves between ready and offline.
+    /// The page stays as it is when the server comes back; only a page that is gone is loaded again.
+    func checkConnection() async {
+        guard phase == .ready || phase == .offline else { return }
+        if pageNeedsLoad {
+            reconnect()
+            return
+        }
+        struct Ping: Decodable, Sendable { var reachable: Bool }
+        do {
+            let ping = try await bridge.call("ping", as: Ping.self)
+            if ping.reachable {
+                guard phase == .offline else { return }
+                offlineRetry?.cancel()
+                phase = .ready
+                await refreshAll()
+            } else {
+                goOffline()
+            }
+        } catch {
+            // The page no longer answers at all.
+            pageNeedsLoad = true
+            reconnect()
+        }
+    }
+
+    private func networkChanged(satisfied: Bool) {
+        if !satisfied, phase == .ready {
+            goOffline()
+        } else if satisfied, phase == .offline {
+            Task { await checkConnection() }
+        }
+    }
+
+    /// Holds the session on screen and tries again every little while, as well as when the network
+    /// changes, the app comes to the foreground or the user taps Retry.
+    private func goOffline() {
+        guard snapshot != nil else { return }
+        readyTimeout?.cancel()
+        phase = .offline
+        offlineRetry?.cancel()
+        offlineRetry = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                guard let self, !Task.isCancelled, self.phase == .offline else { return }
+                await self.checkConnection()
+            }
+        }
     }
 
     /// Signs out of this server: removes its session cookies and saved basic-auth credentials.
@@ -176,7 +252,12 @@ final class STRuntime: NSObject {
         readyTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(45))
             guard let self, !Task.isCancelled else { return }
-            if self.phase == .loading || self.phase == .reconnecting {
+            guard self.phase == .loading || self.phase == .reconnecting else { return }
+            if self.snapshot != nil {
+                // Keep the session on screen and keep trying rather than replacing it with an error.
+                self.pageNeedsLoad = true
+                self.goOffline()
+            } else {
                 self.phase = .failed(.adapterTimeout)
             }
         }
@@ -195,7 +276,7 @@ final class STRuntime: NSObject {
 
     /// Keeps the transcript's text clear of the native bars floating over it.
     func setTranscriptInsets(top: CGFloat, bottom: CGFloat) {
-        guard phase == .ready else { return }
+        guard phase.showsSession else { return }
         Task { try? await bridge.run("setInsets", ["top": Double(top), "bottom": Double(bottom)]) }
     }
 
@@ -212,11 +293,17 @@ final class STRuntime: NSObject {
                 return
             }
             readyTimeout?.cancel()
+            offlineRetry?.cancel()
+            pageNeedsLoad = false
             apply(snapshot: envelope.payload)
             if phase == .setup { presentation = .companion }
             phase = .ready
             setPresentation(presentation)
             Task { await refreshAll() }
+            if let reopen = reopenAfterLoad {
+                reopenAfterLoad = nil
+                Task { await open(reopen.subject, chatFile: reopen.chatId) }
+            }
         case "setup":
             readyTimeout?.cancel()
             phase = .setup
@@ -608,6 +695,12 @@ extension STRuntime: WKNavigationDelegate {
             readyTimeout?.cancel()
             return .cancel
         }
+        if http.statusCode >= 500, snapshot != nil {
+            // A server restarting behind a proxy answers 502 or 503 for a moment. Keep the session.
+            pageNeedsLoad = true
+            goOffline()
+            return .cancel
+        }
         if http.statusCode >= 500 {
             phase = .failed(.notSillyTavern("The server answered with error \(http.statusCode)."))
             readyTimeout?.cancel()
@@ -631,6 +724,11 @@ extension STRuntime: WKNavigationDelegate {
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
         if case .failed = phase { return }
+        if snapshot != nil {
+            pageNeedsLoad = true
+            goOffline()
+            return
+        }
         readyTimeout?.cancel()
         phase = .failed(.unreachable(error.localizedDescription))
     }
@@ -642,7 +740,9 @@ extension STRuntime: WKNavigationDelegate {
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        // iOS may end the page's process while the app is in the background. Bring the same session back.
+        // iOS may end the page's process while the app is in the background. Bring the same session back,
+        // with the chat that was open.
+        pageNeedsLoad = true
         reconnect()
     }
 

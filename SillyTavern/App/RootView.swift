@@ -37,6 +37,7 @@ private struct ConnectedRoot: View {
     @Environment(AppModel.self) private var model
     @Environment(Navigator.self) private var navigator
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -49,9 +50,16 @@ private struct ConnectedRoot: View {
             content
         }
         .overlay(alignment: .top) {
-            if runtime.phase == .reconnecting {
-                ReconnectingBar()
+            switch runtime.phase {
+            case .reconnecting: ReconnectingBar(server: runtime.profile.name)
+            case .offline: OfflineBar(server: runtime.profile.name) { Task { await runtime.checkConnection() } }
+            default: EmptyView()
             }
+        }
+        .animation(.snappy, value: runtime.phase)
+        .onChange(of: scenePhase) { _, phase in
+            // Coming back to the app: find out at once whether the server still answers.
+            if phase == .active { Task { await runtime.checkConnection() } }
         }
         .overlay(alignment: .bottom) { toasts }
         .fullScreenCover(isPresented: fullBinding) {
@@ -86,7 +94,7 @@ private struct ConnectedRoot: View {
 
     @ViewBuilder private var content: some View {
         switch runtime.phase {
-        case .ready, .reconnecting:
+        case .ready, .reconnecting, .offline:
             MainView()
         case .loading:
             if runtime.snapshot != nil { MainView() } else { ConnectingView(runtime: runtime) }
@@ -120,7 +128,7 @@ private struct ConnectedRoot: View {
 
     private var fullBinding: Binding<Bool> {
         Binding(
-            get: { runtime.presentation == .full && (runtime.phase == .ready || runtime.phase == .reconnecting) },
+            get: { runtime.presentation == .full && runtime.phase.showsSession },
             set: { if !$0 { runtime.closeFull() } }
         )
     }
@@ -227,17 +235,49 @@ private struct EmptyDetail: View {
 
 /// Shown over what is already on screen while the connection comes back.
 private struct ReconnectingBar: View {
+    let server: String
     @Environment(\.palette) private var palette
 
     var body: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text("Reconnecting…").font(palette.font(.meta).weight(.semibold))
+            Text("Reconnecting to \(server)…").font(palette.font(.meta).weight(.semibold)).lineLimit(1)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .panel(radius: 20)
         .padding(.top, 4)
+        .transition(.move(edge: .top).combined(with: .opacity))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+}
+
+/// Shown over what is already on screen while the server can't be reached. The app keeps trying;
+/// Retry asks at once.
+private struct OfflineBar: View {
+    let server: String
+    let retry: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(palette.danger)
+            Text("Can’t reach \(server). What’s on screen stays readable.")
+                .font(palette.font(.meta).weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Retry", action: retry)
+                .font(palette.font(.meta).weight(.semibold))
+                .foregroundStyle(palette.accent)
+                .accessibilityIdentifier("retry-connection")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .panel(radius: 20)
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("offline")
     }
 }
