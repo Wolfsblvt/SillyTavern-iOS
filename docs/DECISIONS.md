@@ -2,7 +2,7 @@
 
 ## Meaning
 
-Durable reasoned decisions from the founding co-design. Wolf's stated product direction is the authority for the selected experience; the technical and commercial translations here are Nyxara's initial proposals where not yet tested. No source implementation, license publication or store offer is implied.
+Durable reasoned decisions from the founding co-design. Wolf's stated product direction is the authority for the selected experience; the technical and commercial translations here are Nyxara's initial proposals where not yet tested. No source implementation, license publication or store offer is implied. D06 to D14 record the app design Wolf ratified on 2026-12-17. Their owner direction is quoted; the surrounding wording is Tala's account of the design co-design.
 
 ## D01 — One existing frontend, not a second engine (2026-12-17)
 
@@ -33,3 +33,87 @@ Wolf explicitly selected native mobile notifications, including necessary core c
 ## D05 — Publication at a meaningful baseline (2026-12-17)
 
 The repository was created private by Wolf. Wolf authorized making it public once baseline and scaffolding are ready, with free builds. Current documentation-only source is not that baseline. Before the visibility change, exercise the free build path and inspect the exact candidate (including history/fixtures) for private data, credentials, license/asset/provenance and truthful readiness. Do not confuse visibility with signed build distribution, TestFlight, notarization or App Store approval. Upstream changes, public naming, store release and operation of paid infrastructure are distinct consequences.
+
+## D06 — The ratified app design is the implementation baseline (2026-12-17)
+
+**Decision:** The interactive [design mockup](design/mockup/) and its documents ([DESIGN.md](DESIGN.md), [Experience](design/experience.md), [Implementation](design/implementation.md)) are the accepted experience the native app is built from. Wolf ratified the rendered whole: "Ratify it."
+
+**Why:** Wolf wanted the UI, UX, look and feel designed "first, before building the app", from a mockup of "all the important parts", after real research and an interview. A ratified executable reference keeps scaffolding from hardening a design nobody chose.
+
+**Current consequence:** Implementation follows the mockup's experience, not its markup. A change to the experience goes back to Wolf as a rendered alternative (see [Design](design/README.md#changing-the-design)).
+
+**Sources:** [design Work room](https://github.com/Wolfsblvt/emergency-meeting/issues/1193); ratification in Wolf's Claude Code session with Tala, 2026-12-17.
+
+## D07 — Home lists characters and groups, not chat files (2026-12-17)
+
+**Decision:** The home screen has one row per character or group, showing its latest conversation, under a strip of favourite avatars. A separate Library holds everyone else. A character's other chats open from the conversation header and the profile.
+
+**Why:** Wolf: "I feel like we should have one row per character/group, yes. Treat those as 'chats conversations'." In research, SillyTavern's Recent Chats listed one row per chat file, so one character with three histories appeared three times.
+
+**Rejected:** A list of chat files, as SillyTavern shows it. Parallel histories as a first-class view ("not worth considering now").
+
+## D08 — Reading-first conversation: the A-based mix (2026-12-17)
+
+**Decision:** Text uses the full width with no avatars beside 1:1 messages. The character lives in the header and on an optional stage. Swipes, pinned Quick Replies and the composer sit together at the bottom. The open Duo uses a book split with the stage beside the chat. Groups show avatar and name only where the speaker changes. Wolf chose this "A-based mix" from three built directions.
+
+**Why:** Wolf wanted text in focus, with the character's avatar or sprite present, and suggested that in 1:1 "an avatar being in the header instead of next to the messages" is more reasonable. Direction A gave the text the whole width and kept the main controls under the thumb.
+
+**Rejected:** B, Stage, as the base: art always on screen, folding away while reading. Its book split survives for the open Duo, and it remains an optional always-on stage. C, Thread, Discord-like, with avatar, name and time on every turn: it spends width and attention on 1:1 chats. Its speaker headers survive for groups. Telegram-style bubbles as the default: Wolf: "You are very much right about the 'like Telegram'. I am wrong about that." Bubbles remain a chat style.
+
+## D09 — Swipes replace Regenerate and Continue (2026-12-17)
+
+**Decision:** Swipes are first-class: a docked swipe bar with previous, counter, next and New, plus dragging the last reply. Pulling past the last swipe makes a new one. The app has no Regenerate and no Continue action.
+
+**Why:** Wolf: "A new swipe is superior to a regenerate in 100% of all cases." And: "Continue doesn't work on Chat Completion APIs really, which is now likely >90% of all ST users." Flows like his own "continue from here" run as Quick Replies.
+
+**Current consequence:** Regenerate and Continue stay available in full SillyTavern, and SillyTavern itself is unchanged.
+
+## D10 — Left edge goes back; swipes take the drag on the reply (2026-12-17)
+
+**Decision:** The left screen edge always navigates back, can be turned off in Settings, and is backed by a permanent back button. Changing swipe uses a horizontal drag on the last reply.
+
+**Superseded:** Wolf's first-round idea of trading the system back-swipe for message swipes: "we can trade the normal 'swipe to move back' gesture for swiping through messages by default." In round two he settled it: "Outmost edge should be navigate back, always. Toggleable in settings though."
+
+## D11 — Quick Replies and autocomplete are native; pins live in SillyTavern (2026-12-17)
+
+**Decision:**
+- The existing Quick Reply sets render as native controls, including nested sets in a tray.
+- One or two pinned replies sit on the swipe bar.
+- The pinned choice is stored in SillyTavern for the user's account.
+- Slash-command and macro autocomplete are rebuilt as a compact native list, with a key row for `*…*`, `"…"`, `/` and `{{ }}`.
+
+**Why:** Wolf: Quick Replies "should use the existing quick reply bar functionality, but render them much better and utilize them as a native iOS app would." And: "Pinned buttons should live in ST. Configured for your account/user." And: "STscript autocomplete is bad on mobile. We should likely rebuild that. Same for Macro autocomplete." Research showed eight Quick Replies took three rows at phone width, and autocomplete covered the whole screen.
+
+**Open:** Where SillyTavern stores the pins. See [Implementation](design/implementation.md).
+
+## D12 — The app looks like the user's SillyTavern (2026-12-17)
+
+**Decision:** The default look is drawn from the user's active SillyTavern theme:
+- its colours, blur tint, border, text shadow, chat background, chat style and message details
+- Noto Sans
+- SillyTavern's own marks: square checkboxes, ≡ menu, paper plane, gold favourites
+
+Avatars follow SillyTavern's avatar style: Circle by default, or Square, Rounded or Rectangle. A plain iOS look stays available in Settings.
+
+**Why:** On the first whole mockup, Wolf said: "*Try* to make the app look more like ST, than a generic SwiftUI app with no context." And on avatars: "Round is nice. As a default. But it should follow the ST setting of square or rectangle etc." He confirmed the result: "Yes, reads as ST".
+
+**Superseded:** The round-two direction of a "calm, system-native shell with color for SillyTavern itself" as the default. It survives as the optional iOS look.
+
+## D13 — Supporter extras are character colours, icons and per-character style (2026-12-17)
+
+**Decision:** The paid supporter extras are:
+- the app's colour following the character, picked from their avatar, with the standard colour as fallback
+- extra app icons
+- per-character style overrides
+
+The SillyTavern look, the iOS look, all themes, text sizes and every function stay free. This applies D03 to the ratified design.
+
+**Why:** Wolf: "Using dynamic colors from the character and its avatar should be a paid feature." And: "Supporters receive more app icons, dynamic options for the auto apply or overrides on the character styling."
+
+**Open:** Extracting colour with Apple Intelligence on supporting devices is Wolf's idea to explore. It and its use for expression sprites need their own decision before design treats them as real.
+
+## D14 — Mid-chat controls are the AI configuration; World Info gets its own planning (2026-12-17)
+
+**Decision:** The conversation's quick-access sheet holds the connection profile, sampler preset, reasoning effort and temperature. Persona is switched in Settings, not mid-chat. World Info opens in full SillyTavern until it has its own mobile design.
+
+**Why:** Wolf: "Connection profile and AI sampler settings is the most obvious one. People regularly tune those." And: "Persona, I don't think get switched that often in a chat tbh." He also said World Info "is basically the heart of ST" and "we likely have to do this in a separate big planning session."
