@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the app without signing and runs its unit and UI tests on an iPhone and an iPad simulator.
 #
-# Runs on macOS with Xcode 26 (the GitHub `macos-26` runner, see .github/workflows/ios.yml).
-# Results land in artifacts/test/: the xcresult bundle, the build log and the UI tests' screenshots.
+# Runs on macOS with Xcode 27 (the GitHub `xcode-27` runner, see .github/workflows/ios.yml).
+# Results land in artifacts/test/: the xcresult bundle, the logs and the UI tests' screenshots.
 #
 # Optional: ST_SERVER_URL=http://127.0.0.1:8011 runs the connected journey against that SillyTavern
 # (start a disposable one with testing/fixtures/serve-sillytavern.sh). Without it the UI tests check
@@ -14,6 +14,11 @@ OUT="artifacts/test"
 DERIVED="${RUNNER_TEMP:-$(mktemp -d)}/DerivedData"
 rm -rf "$OUT/SillyTavern.xcresult" "$OUT/screenshots"
 mkdir -p "$OUT"
+
+step() { echo "::notice::$(date -u +%H:%M:%S) $*"; }
+# Runs a command for at most $1 seconds, so a stuck simulator fails the step with its log instead of
+# running into the job's timeout, which keeps neither the log nor the results.
+limited() { local seconds="$1"; shift; perl -e 'alarm shift @ARGV; exec @ARGV' "$seconds" "$@"; }
 
 xcodebuild -version
 
@@ -45,21 +50,48 @@ if [ -z "$PHONE" ] || [ -z "$PAD" ]; then
 fi
 xcrun simctl list devices | grep -E "$PHONE|$PAD"
 
+step "Building for testing"
+set +e
+limited 900 xcodebuild build-for-testing -quiet \
+    -project SillyTavern.xcodeproj \
+    -scheme SillyTavern \
+    -destination "generic/platform=iOS Simulator" \
+    -derivedDataPath "$DERIVED" \
+    CODE_SIGNING_ALLOWED=NO \
+    > "$OUT/build.log" 2>&1
+STATUS=$?
+set -e
+if [ "$STATUS" -ne 0 ]; then
+    grep -E "error:|BUILD FAILED" "$OUT/build.log" || tail -n 50 "$OUT/build.log"
+    exit "$STATUS"
+fi
+
+# Booting first keeps a slow or stuck simulator apart from the tests.
+for device in "$PHONE" "$PAD"; do
+    step "Booting $device"
+    xcrun simctl boot "$device" 2>/dev/null || true
+    limited 600 xcrun simctl bootstatus "$device" -b
+done
+
 # Xcode hands TEST_RUNNER_-prefixed variables to the UI tests without the prefix.
 export TEST_RUNNER_ST_SERVER_URL="${ST_SERVER_URL:-}"
 
+step "Testing"
 set +e
-xcodebuild test \
+limited 1500 xcodebuild test-without-building \
     -project SillyTavern.xcodeproj \
     -scheme SillyTavern \
     -destination "id=$PHONE" \
     -destination "id=$PAD" \
     -derivedDataPath "$DERIVED" \
     -resultBundlePath "$OUT/SillyTavern.xcresult" \
-    CODE_SIGNING_ALLOWED=NO \
+    -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance 300 \
+    -maximum-test-execution-time-allowance 600 \
     2>&1 | tee "$OUT/xcodebuild.log"
 STATUS=${PIPESTATUS[0]}
 set -e
+step "Tests finished with status $STATUS"
 
 # The UI tests' screenshots, as plain files next to the result bundle.
 if [ -d "$OUT/SillyTavern.xcresult" ]; then
