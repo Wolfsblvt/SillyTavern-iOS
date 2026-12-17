@@ -1,6 +1,6 @@
 # SillyTavern for iOS
 
-![Status: documentation bootstrap](https://img.shields.io/badge/status-documentation%20bootstrap-blue)
+![Status: design ratified, no app yet](https://img.shields.io/badge/status-design%20ratified%2C%20no%20app%20yet-blue)
 ![Platform: iOS and iPadOS](https://img.shields.io/badge/platform-iOS%20%26%20iPadOS-lightgrey)
 
 A native SwiftUI companion for the SillyTavern you already use.
@@ -9,10 +9,11 @@ Open your existing characters and chats from an interface that feels like a mess
 
 ## Where to begin
 
-This private repository is at the documentation-only bootstrap stage. There is no installable app yet. Source is intended to become public after the initial baseline is ready; full functional use and independently built versions are intended to be free. Optional supporter cosmetics may be offered in the official distribution.
+This private repository holds the product documentation and the ratified app design. There is no installable app yet. Source is intended to become public after the initial baseline is ready; full functional use and independently built versions are intended to be free. Optional supporter cosmetics may be offered in the official distribution.
 
 - [Product vision](docs/VISION.md) — why this companion exists.
 - [Current direction](docs/DIRECTION.md) — the first useful app and subsequent capabilities.
+- [Design](docs/design/README.md) — the ratified app design and its interactive mockup.
 - [Architecture](docs/ARCHITECTURE.md) — native shell, real WebKit runtime, shared chat data, and notifications.
 - [Development](docs/DEVELOPMENT.md) — current development and build standing.
 

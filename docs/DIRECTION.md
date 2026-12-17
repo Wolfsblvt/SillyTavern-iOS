@@ -11,7 +11,7 @@ Deliver a real, installable iPhone/iPad companion that connects to an existing s
 1. Establish a conventional SwiftUI application, a retained WebKit runtime and tightly scoped native/JavaScript bridge. Verify against a real test instance before making compatibility claims.
 2. Build onboarding/connection, recent conversations, character/group library, per-character history and new conversation, native navigation and composer, rich transcript, streaming and normal message operations. Include search, avatars and clear loading/error/empty states where meaningful.
 3. Make embedded full-ST and companion presentation modes reversible without creating a second session or reloading for every switch; preserve the real message pipeline and normal extension hooks.
-4. Equip the native experience with comfortable free appearance controls and adaptive phone/tablet layouts. Establish actual visual design with Wolf before hardening it.
+4. Build the [ratified design](design/README.md): the look drawn from the user's SillyTavern theme (with the optional iOS look), free appearance and reading settings, and the adaptive iPhone, Duo and iPad layouts. The interactive mockup is the reference; changes to its experience return to Wolf.
 5. Exercise reconnect/resume, WebKit process recovery, scroll/keyboard, long histories, sanitization and extension-rich card fixtures. Verify the supported baseline across current ST, devices and relevant auth modes. No fabricated background generation, multi-device protection or extension parity claims.
 
 ## Following coherent capabilities
@@ -23,4 +23,4 @@ Deliver a real, installable iPhone/iPad companion that connects to an existing s
 
 ## Current standing
 
-The repository is documentation-only. Swift package/project structure, build commands, test routes, supported OS floor, minimum ST version, official bundle ID, signing route, branding, final license and push infrastructure are not yet established. Local implementation should select the newest useful supported platform APIs and justify any compatibility floor against actual devices/users, rather than inventing one in prose. No upstream change, store submission, notification service or publication has happened.
+The repository holds documentation and the ratified app design: Wolf ratified the interactive [design mockup](design/README.md) on 2026-12-17, so implementation and scaffolding can start from it. No app code exists. Swift package/project structure, build commands, test routes, supported OS floor, minimum ST version, official bundle ID, signing route, branding, final license and push infrastructure are not yet established. Local implementation should select the newest useful supported platform APIs and justify any compatibility floor against actual devices/users, rather than inventing one in prose. No upstream change, store submission, notification service or publication has happened.
