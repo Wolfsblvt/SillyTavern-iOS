@@ -550,16 +550,27 @@ extension STRuntime: WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let url = navigationAction.request.url else { return .cancel }
         let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
-        let sameOrigin = ServerAddress.sameOrigin(url, profile.url)
-        if !sameOrigin, url.scheme == "http" || url.scheme == "https", isMainFrame, navigationAction.navigationType == .linkActivated {
-            await UIApplication.shared.open(url)
+        let isWeb = url.scheme == "http" || url.scheme == "https"
+        let userTapped = navigationAction.navigationType == .linkActivated
+        if isWeb, isMainFrame, userTapped, !ServerAddress.sameOrigin(url, profile.url) {
+            // A tapped link off the server opens in Safari. Redirects still load, so sign-in
+            // proxies in front of SillyTavern keep working; the bridge only talks to the server's origin.
+            await Self.openExternally(url)
             return .cancel
         }
-        if url.scheme != "http" && url.scheme != "https" && url.scheme != "about" && url.scheme != "blob" && url.scheme != "data" {
-            await UIApplication.shared.open(url)
-            return .cancel
+        if isWeb || url.scheme == "about" || url.scheme == "blob" || url.scheme == "data" {
+            return .allow
         }
-        return .allow
+        // Other schemes never load in the page; a tapped mail link may leave the app.
+        if userTapped { await Self.openExternally(url) }
+        return .cancel
+    }
+
+    /// Hands a link to the system, for the few schemes a chat link legitimately uses.
+    /// Anything else, such as another app's URL scheme, stays closed.
+    static func openExternally(_ url: URL) async {
+        guard ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
+        await UIApplication.shared.open(url)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
@@ -623,7 +634,7 @@ extension STRuntime: WKNavigationDelegate {
 extension STRuntime: WKUIDelegate {
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         if let url = navigationAction.request.url {
-            UIApplication.shared.open(url)
+            Task { await Self.openExternally(url) }
         }
         return nil
     }

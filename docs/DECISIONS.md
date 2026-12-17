@@ -143,3 +143,13 @@ The SillyTavern look, the iOS look, all themes, text sizes and every function st
 **Why:** Wolf: "Use Mac builds with the Mac action runner as Ops documents for the builds. I do not own a Mac, and won't plan to anytime soon. This is the only way."
 
 **Current consequence:** No local build exists on Windows. While the repository is private, every run uses billed minutes and is batched and reported. After publication, runs on public repositories are not billed.
+
+## D18 — One retained WKWebView with an injected adapter, on iOS 18 and later (2026-12-17)
+
+**Decision:** The app hosts SillyTavern in one `WKWebView` per server and reparents that view between the conversation, full SillyTavern and sign-in. The app injects its own page adapter (`companion.js`, `companion.css`) as user scripts. It is not a SillyTavern extension the user installs. The app targets iOS and iPadOS 18 and later.
+
+**Why:** Tala's implementation judgment as A's Work Lead. WebKit for SwiftUI's `WebPage` needs iOS 26 and offers no way to move one live page between containers, and the product depends on the page never reloading when the presentation changes. An injected adapter works on any SillyTavern that has the needed core APIs, with nothing for the user to install. It also versions with the app that relies on it. iOS 18 is the lowest release with the SwiftUI APIs the ratified design uses directly, such as `Tab`, `TextSelection` and `Group(subviews:)`. It runs on iPhones back to the XS.
+
+**Rejected:** `WebPage` (iOS 26 only, no reparenting). A SillyTavern extension as the adapter: a per-server install step, and a version skew between app and extension. An iOS 17 floor: it would need fallbacks for the design's tab, text-selection and container APIs for a shrinking set of devices.
+
+**Current consequence:** The bundle identifier is `com.wolfsblvt.sillytavern`, provisional until the Wolf Ops signing lane confirms it. The adapter's needed core APIs set the minimum SillyTavern version ([D16](#d16--change-sillytavern-core-instead-of-working-around-it-2026-12-17)).

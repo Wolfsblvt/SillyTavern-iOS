@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This describes the selected architectural boundary and proposed implementation seams for the companion; no runtime has yet been built. It records what must remain true, what can change after implementation evidence, and where ownership lies.
+This describes the companion's architectural boundary and how the first tranche implements it: one retained SillyTavern page per server, the app-injected adapter and its bridge, presentation modes, trust and lifecycle. It records what must remain true, what can change after implementation evidence, and where ownership lies. Notifications remain design only.
 
 ## One SillyTavern runtime
 
@@ -25,6 +25,16 @@ The embedded page is a live application runtime, not a hidden second client besi
 
 Apple's [WebKit for SwiftUI](https://developer.apple.com/documentation/webkit/webkit-for-swiftui) exposes WebPage separately from WebView on newer platforms; choose it or WKWebView based on actual lifecycle and bridge support. Qualify page retention and visibility, not just API names. No detached view assumption should become a guarantee of background execution.
 
+## As built
+
+The first tranche implements this boundary as follows.
+
+- **One page per server.** `STRuntime` owns one `WKWebView` for the active server. Its `WKWebsiteDataStore` is keyed by the saved server's identifier, so each server keeps its own cookies and session. The view is reparented between containers, never recreated. `WebViewPlacement` gives it to the most recent visible claimant: the conversation, full SillyTavern, or a sign-in step. With no visible claimant it rests in an off-screen parking container inside the window, so the page keeps running while the user browses native screens. WKWebView was chosen over WebKit for SwiftUI's `WebPage`, which needs iOS 26 and offers no reparenting of one live page across containers ([D18](DECISIONS.md)).
+- **The adapter.** The app injects `companion.css` at document start and `companion.js` at document end, into the main frame only. The adapter runs in the page's own JavaScript world because it calls `SillyTavern.getContext()`. It exposes `window.STCompanion.call(method, args)` for the app and posts typed events (`ready`, `chat`, `theme`, `background`, `messageMenu`, and others) to the `stCompanion` message handler. Every app action goes through SillyTavern's own functions and slash commands: sending, swipes, edits, deletes, branches, checkpoints, chat and persona switching, the connection profile and the preset. The adapter neither reimplements nor writes chat files.
+- **Presentation.** Companion mode adds classes to `body`. The CSS then hides SillyTavern's top bar, panels and input form, pads `#chat` by the native header and dock heights the app reports, and optionally applies the iOS look. Full mode removes the classes and opens the requested panel. Both modes are the same live page, so a switch never reloads.
+- **Look.** The adapter reports SillyTavern's theme (`power_user` colours, shadow, blur, chat display, avatar style) and the current background. The native palette draws from it, and it updates on SillyTavern's `THEME_UPDATED` and `BACKGROUND_CHANGED` events.
+- **Core changes.** What SillyTavern lacked went into core as small upstream pull requests rather than adapter workarounds ([D16](DECISIONS.md)): `sendChatInput` and `isGenerating` on the context, and the two events. The adapter checks for them and reports a too-old server by name. [Development](DEVELOPMENT.md#minimum-sillytavern) lists them.
+
 ## Bridge boundary
 
 Use existing ST extension APIs and actual source before adding thin, deliberately backward-compatible hooks. Source anchors (release branch, inspected during shaping):
@@ -39,6 +49,8 @@ Avoid a permanent server fork, cross-browser automation, repeated provider API i
 ## Trust and lifecycle
 
 A connection targets a user-chosen hosted instance. Use the existing authentication session and preserve security checks (including CSRF). Support realistic HTTPS, authenticated/reverse-proxy connections, and supported LAN setups without normalizing disabled security, arbitrary certificate trust or remote exposure. Keep distinct instances/sessions separate; credentials in platform-protected storage when persisted, not in logs, exported settings or source. Restrict native bridge access to the selected trusted origin and expected main-frame context, with explicit method schemas, data-only payloads and navigation policy. A character, message, iframe, extension or arbitrary webpage is not authority for native filesystem, secrets, purchase, or other privileged actions. Preserve upstream sanitization and existing extension trust choices; no blanket claim that arbitrary user-supplied scripts are safe. Deliberately test bridge injection and malicious message content, accidental origin transition, and invalid input.
+
+As built, the app accepts events only from the main frame of the server's own origin: scheme, host and effective port. It decodes them into typed models and treats them as untrusted data. Because the adapter lives in the page's JavaScript world, any script running there could call or imitate it, including SillyTavern extensions. The bridge therefore offers no capability beyond what that page could already do by itself. It reads display state, and it triggers SillyTavern actions the page can trigger anyway. It exposes no files, Keychain, purchases or other native privileges. Off-server links open in Safari only after a tap. Redirects through a sign-in proxy still load. Other URL schemes stay closed except `mailto`. Basic-auth answers go only to the server's host and are kept in the Keychain. A cold hostile review of this boundary is owed before public distribution.
 
 The OS can suspend or terminate WebKit. Save only useful native preferences/drafts as appropriate and rehydrate from the instance; recover the active chat and scroll position where possible. Do not retry sends blindly or claim a generated message saved until ST establishes it. Show meaningful reconnect/generation state, and distinguish foreground activity, interruption, persisted replies and background/push events. No dependence on an always-live hidden browser in the background.
 

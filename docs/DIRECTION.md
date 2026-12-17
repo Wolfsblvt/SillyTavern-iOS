@@ -23,4 +23,20 @@ Deliver a real, installable iPhone/iPad companion that connects to an existing s
 
 ## Current standing
 
-The repository holds documentation and the ratified app design: Wolf ratified the interactive [design mockup](design/README.md) on 2026-12-17, so implementation and scaffolding can start from it. No app code exists. Swift package/project structure, build commands, test routes, supported OS floor, minimum ST version, official bundle ID, signing route, branding, final license and push infrastructure are not yet established. Local implementation should select the newest useful supported platform APIs and justify any compatibility floor against actual devices/users, rather than inventing one in prose. No upstream change, store submission, notification service or publication has happened.
+Wolf ratified the interactive [design mockup](design/README.md) on 2026-12-17. The first native tranche, steps 1 to 4 above, is implemented as a SwiftUI app with its Xcode project, unit tests and a macOS build route ([Development](DEVELOPMENT.md)). Its page adapter is exercised live against a test SillyTavern. Simulator evidence comes from the macOS runner. It targets iOS 18 and later ([D18](DECISIONS.md)).
+
+Three small core changes are open upstream as draft pull requests against SillyTavern `staging`. The app's minimum SillyTavern version is the first release that contains them. The licence is AGPL-3.0 ([D15](DECISIONS.md)). The bundle identifier is provisional.
+
+Still open:
+
+- Step 5: reconnect, process recovery, long histories and extension-rich fixtures on simulators.
+- Physical devices, signing and TestFlight, through the Wolf Ops lane.
+- In the composer: attaching files, which needs a core API for programmatic attachments, and generating images.
+- Choosing who speaks next in a group without generating at once, which needs a core send option.
+- Expression sprites on the stage.
+- Notifications.
+- Supporter cosmetics.
+- Branding.
+- Publication.
+
+No store submission, notification service or publication has happened.

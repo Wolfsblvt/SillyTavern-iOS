@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document orients a new contributor to the repository's current durable structure and identifies natural homes as implementation becomes real. It does not create modules or active Work by describing them.
+This document orients a new contributor to the repository's current durable structure: the documents, the app and its tests. It does not create modules or active Work by describing them.
 
 - [README](../README.md): brief project entrance and current availability.
 - [AGENTS.md](../AGENTS.md): repository-specific boundaries and current command entrance.
@@ -12,6 +12,16 @@ This document orients a new contributor to the repository's current durable stru
 - [DECISIONS.md](DECISIONS.md): consequential decisions and unresolved specifics.
 - [DESIGN.md](DESIGN.md): the accepted visual system, in the portable DESIGN.md format.
 - [design/](design/README.md): the ratified app design: the experience, the implementation handoff, and `design/mockup/`, the interactive reference with its own small preview server. The mockup is a design artifact, not app source.
-- [DEVELOPMENT.md](DEVELOPMENT.md): build, verification and development starting truth.
+- [DEVELOPMENT.md](DEVELOPMENT.md): build, test, live testing against SillyTavern, minimum SillyTavern and fonts.
 
-The empty code tree is intentional until implementation starts. The first implementation should use a conventional Xcode/SwiftUI layout under an earned product directory (e.g. products/ios), with tests and app-owned bridge resources alongside it. Determine the real project file/tooling through the implementation; do not create empty packages, services or tooling folders merely because native code and JavaScript coexist. Core ST changes belong in SillyTavern's own repository. An operated notification sender, if chosen, requires its own coherent ownership and deployment decision.
+The app:
+
+- `SillyTavern.xcodeproj`: the Xcode project and its shared scheme, with synchronized folders.
+- `SillyTavern/`: the SwiftUI app. `App` (entry, model, settings, navigation), `Server` (addresses, saved servers, credentials), `Runtime` (the retained WebKit page, its bridge and the page adapter `companion.js` / `companion.css`), `Theme` (SillyTavern's theme and the native palette), `Views` and `Fonts`. [Development](DEVELOPMENT.md#layout) has the details.
+- `SillyTavernTests/`: Swift Testing unit tests.
+- `Config/Info.plist`: the app's Info.plist.
+- `testing/fixtures/`: synthetic SillyTavern content and a mock model for live testing.
+- `scripts/`: `ci-ios.sh`, the build and test command, and the font conversion.
+- `.github/workflows/ios.yml`: the manually dispatched macOS build and test.
+
+Core SillyTavern changes belong in SillyTavern's own repository, as small pull requests against `staging` ([D16](DECISIONS.md)). An operated notification sender, if chosen, requires its own coherent ownership and deployment decision.
