@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="artifacts/test"
 DERIVED="${RUNNER_TEMP:-$(mktemp -d)}/DerivedData"
-rm -rf "$OUT/SillyTavern.xcresult" "$OUT/screenshots"
+rm -rf "$OUT"/*.xcresult "$OUT/screenshots"
 mkdir -p "$OUT"
 
 step() { echo "::notice::$(date -u +%H:%M:%S) $*"; }
@@ -76,27 +76,37 @@ done
 # Xcode hands TEST_RUNNER_-prefixed variables to the UI tests without the prefix.
 export TEST_RUNNER_ST_SERVER_URL="${ST_SERVER_URL:-}"
 
-step "Testing"
-set +e
-limited 1500 xcodebuild test-without-building \
-    -project SillyTavern.xcodeproj \
-    -scheme SillyTavern \
-    -destination "id=$PHONE" \
-    -destination "id=$PAD" \
-    -derivedDataPath "$DERIVED" \
-    -resultBundlePath "$OUT/SillyTavern.xcresult" \
-    -test-timeouts-enabled YES \
-    -default-test-execution-time-allowance 300 \
-    -maximum-test-execution-time-allowance 600 \
-    2>&1 | tee "$OUT/xcodebuild.log"
-STATUS=${PIPESTATUS[0]}
-set -e
-step "Tests finished with status $STATUS"
+# One device at a time: with several destinations xcodebuild holds back all test output until every
+# device is done, so a hang on one shows nothing. Each device gets its own time limit and result bundle.
+test_on() {
+    local name="$1" device="$2" seconds="$3"
+    step "Testing on the $name"
+    set +e
+    limited "$seconds" xcodebuild test-without-building \
+        -project SillyTavern.xcodeproj \
+        -scheme SillyTavern \
+        -destination "id=$device" \
+        -derivedDataPath "$DERIVED" \
+        -resultBundlePath "$OUT/$name.xcresult" \
+        -parallel-testing-enabled NO \
+        -test-timeouts-enabled YES \
+        -default-test-execution-time-allowance 300 \
+        -maximum-test-execution-time-allowance 600 \
+        2>&1 | tee "$OUT/xcodebuild-$name.log"
+    local status=${PIPESTATUS[0]}
+    set -e
+    step "Tests on the $name finished with status $status"
 
-# The UI tests' screenshots, as plain files next to the result bundle.
-if [ -d "$OUT/SillyTavern.xcresult" ]; then
-    mkdir -p "$OUT/screenshots"
-    xcrun xcresulttool export attachments --path "$OUT/SillyTavern.xcresult" --output-path "$OUT/screenshots" \
-        || echo "Could not export the screenshots; they are still in the result bundle."
-fi
+    # The UI tests' screenshots, as plain files next to the result bundle.
+    if [ -f "$OUT/$name.xcresult/Info.plist" ]; then
+        mkdir -p "$OUT/screenshots/$name"
+        xcrun xcresulttool export attachments --path "$OUT/$name.xcresult" --output-path "$OUT/screenshots/$name" \
+            || echo "Could not export the $name screenshots; they are still in the result bundle."
+    fi
+    return "$status"
+}
+
+STATUS=0
+test_on phone "$PHONE" 1200 || STATUS=$?
+test_on pad "$PAD" 900 || STATUS=$?
 exit "$STATUS"
