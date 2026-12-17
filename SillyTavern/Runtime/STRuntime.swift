@@ -1,0 +1,677 @@
+import Foundation
+import Observation
+import SwiftUI
+import UIKit
+import WebKit
+
+/// Why a connection didn't come up, in words the connection screen can act on.
+enum ConnectionFailure: Equatable, Sendable {
+    /// Nothing answered: wrong address, server down, or this device can't reach it.
+    case unreachable(String)
+    /// SillyTavern answered but its whitelist refused this device.
+    case refused
+    /// It answered, but not as a SillyTavern the app can work with.
+    case notSillyTavern(String)
+    /// The page loaded but the companion adapter never reported ready.
+    case adapterTimeout
+    /// This SillyTavern lacks APIs the app needs; it has to be updated.
+    case outdated(version: String?, missing: [String])
+}
+
+/// The connection's lifecycle as the UI shows it.
+enum ConnectionPhase: Equatable, Sendable {
+    case loading
+    /// SillyTavern shows its own sign-in page (user accounts); the user signs in on that page.
+    case signIn
+    /// A brand-new SillyTavern asks for first-run setup (the persona name) in its own page.
+    case setup
+    case ready
+    case reconnecting
+    case failed(ConnectionFailure)
+}
+
+/// How the retained page is presented.
+enum PagePresentation: String, Sendable {
+    /// The transcript only, framed by native chrome.
+    case companion
+    /// The original SillyTavern interface.
+    case full
+}
+
+/// A pending HTTP basic-auth question from the server.
+struct BasicAuthRequest: Identifiable {
+    let id = UUID()
+    let realm: String?
+    let host: String
+    let failedBefore: Bool
+    fileprivate let answer: (URLCredential?) -> Void
+}
+
+/// One connected SillyTavern server: its single retained page, the bridge into it,
+/// and the projections of server state the native screens draw.
+@MainActor
+@Observable
+final class STRuntime: NSObject {
+    let profile: ServerProfile
+    let webView: WKWebView
+    let placement: WebViewPlacement
+    let images: ServerImageLoader
+
+    private(set) var phase: ConnectionPhase = .loading
+    private(set) var presentation: PagePresentation = .companion
+    private(set) var snapshot: STSnapshot?
+    private(set) var theme: STTheme = .fallback
+    private(set) var recentChats: [STRecentChat] = []
+    private(set) var recentChatsLoaded = false
+    private(set) var chat: STChatState = .none
+    private(set) var quickReplies: [STQuickReplySet] = []
+    private(set) var commands: [STCommand] = []
+    private(set) var macros: [STMacro] = []
+    private(set) var aiConfig: STAIConfig?
+    /// The active SillyTavern background, drawn behind native screens.
+    private(set) var background: URL?
+    /// A message deletion waiting out its undo window.
+    private(set) var pendingDelete: PendingDelete?
+    /// The character or group the app last asked SillyTavern to open, before its chat event arrives.
+    private(set) var requestedSubject: STSubject?
+    var basicAuthRequest: BasicAuthRequest?
+    var messageMenu: STMessageMenuRequest?
+    /// A short message for a failed action, shown as a transient banner.
+    var notice: String?
+    /// The app's display settings the page applies to the transcript (see AppSettings.pageOptions).
+    var pageOptions: [String: Any] = [:] {
+        didSet { if phase == .ready { setPresentation(presentation) } }
+    }
+
+    var bridge: STBridge { STBridge(webView: webView) }
+
+    struct PendingDelete: Equatable {
+        let index: Int
+        let chatId: String?
+    }
+
+    private var readyTimeout: Task<Void, Never>?
+    private var deleteCommit: Task<Void, Never>?
+    private let credentials: CredentialStore
+
+    init(profile: ServerProfile, credentials: CredentialStore = CredentialStore()) {
+        self.profile = profile
+        self.credentials = credentials
+
+        let configuration = WKWebViewConfiguration()
+        // One isolated website data store per server, so sessions never mix.
+        let dataStore = WKWebsiteDataStore(forIdentifier: profile.id)
+        configuration.websiteDataStore = dataStore
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.defaultWebpagePreferences.preferredContentMode = .mobile
+        let controller = WKUserContentController()
+        configuration.userContentController = controller
+
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.allowsBackForwardNavigationGestures = false
+        // "Search in this chat" is the system find bar over the transcript SillyTavern renders.
+        webView.isFindInteractionEnabled = true
+        #if DEBUG
+        webView.isInspectable = true
+        #endif
+        self.webView = webView
+        self.placement = WebViewPlacement(webView: webView)
+        self.images = ServerImageLoader(baseURL: profile.url, dataStore: dataStore)
+        super.init()
+
+        for script in CompanionScripts.userScripts() {
+            controller.addUserScript(script)
+        }
+        controller.add(WeakMessageHandler(self), contentWorld: .page, name: CompanionScripts.handlerName)
+        webView.navigationDelegate = self
+        webView.uiDelegate = self
+        if let saved = credentials.basicAuth(for: profile.id) {
+            images.basicAuthorization = saved.headerValue
+        }
+    }
+
+    // MARK: Lifecycle
+
+    func connect() {
+        phase = .loading
+        webView.load(URLRequest(url: profile.url))
+        armReadyTimeout()
+    }
+
+    func reconnect() {
+        phase = snapshot == nil ? .loading : .reconnecting
+        if webView.url == nil {
+            webView.load(URLRequest(url: profile.url))
+        } else {
+            webView.reload()
+        }
+        armReadyTimeout()
+    }
+
+    func disconnect() {
+        readyTimeout?.cancel()
+        webView.stopLoading()
+        webView.configuration.userContentController.removeAllScriptMessageHandlers()
+    }
+
+    /// Signs out of this server: removes its session cookies and saved basic-auth credentials.
+    func signOut() async {
+        disconnect()
+        credentials.removeBasicAuth(for: profile.id)
+        let store = webView.configuration.websiteDataStore
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        await store.removeData(ofTypes: types, modifiedSince: .distantPast)
+        images.clear()
+    }
+
+    private func armReadyTimeout() {
+        readyTimeout?.cancel()
+        readyTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(45))
+            guard let self, !Task.isCancelled else { return }
+            if self.phase == .loading || self.phase == .reconnecting {
+                self.phase = .failed(.adapterTimeout)
+            }
+        }
+    }
+
+    // MARK: Presentation
+
+    func setPresentation(_ presentation: PagePresentation, panel: String? = nil) {
+        self.presentation = presentation
+        Task {
+            var args: [String: Any] = ["mode": presentation.rawValue, "options": pageOptions]
+            if let panel { args["panel"] = panel }
+            try? await bridge.run("setPresentation", args)
+        }
+    }
+
+    /// Keeps the transcript's text clear of the native bars floating over it.
+    func setTranscriptInsets(top: CGFloat, bottom: CGFloat) {
+        guard phase == .ready else { return }
+        Task { try? await bridge.run("setInsets", ["top": Double(top), "bottom": Double(bottom)]) }
+    }
+
+    // MARK: Events from the page
+
+    fileprivate func receive(_ body: Any) {
+        guard let json = body as? String, let data = json.data(using: .utf8),
+              let event = try? JSONDecoder().decode(STBridgeEvent.self, from: data) else { return }
+        let decoder = JSONDecoder()
+        switch event.type {
+        case "ready":
+            guard let envelope = try? decoder.decode(STBridgeEnvelope<STSnapshot>.self, from: data) else {
+                phase = .failed(.notSillyTavern("The SillyTavern page sent an unexpected start-up message."))
+                return
+            }
+            readyTimeout?.cancel()
+            apply(snapshot: envelope.payload)
+            if phase == .setup { presentation = .companion }
+            phase = .ready
+            setPresentation(presentation)
+            Task { await refreshAll() }
+        case "setup":
+            readyTimeout?.cancel()
+            phase = .setup
+            presentation = .full
+        case "unsupported":
+            struct Unsupported: Decodable, Sendable { var version: String?; var missing: [String] }
+            readyTimeout?.cancel()
+            let payload = (try? decoder.decode(STBridgeEnvelope<Unsupported>.self, from: data))?.payload
+            phase = .failed(.outdated(version: payload?.version, missing: payload?.missing ?? []))
+        case "background":
+            struct Background: Decodable, Sendable { var url: String? }
+            if let envelope = try? decoder.decode(STBridgeEnvelope<Background>.self, from: data) {
+                background = envelope.payload.url.flatMap { images.url(forServerPath: $0) }
+            }
+        case "snapshot":
+            if let envelope = try? decoder.decode(STBridgeEnvelope<STSnapshot>.self, from: data) {
+                apply(snapshot: envelope.payload)
+            }
+        case "theme":
+            if let envelope = try? decoder.decode(STBridgeEnvelope<STThemeSettings>.self, from: data) {
+                theme = envelope.payload.theme
+            }
+        case "chat":
+            if let envelope = try? decoder.decode(STBridgeEnvelope<STChatState>.self, from: data) {
+                let changedChat = envelope.payload.chatId != chat.chatId
+                chat = envelope.payload
+                if changedChat { Task { await refreshQuickReplies() } }
+            }
+        case "recentChanged":
+            Task { await refreshRecentChats() }
+        case "aiConfig":
+            if let envelope = try? decoder.decode(STBridgeEnvelope<STAIConfig>.self, from: data) {
+                aiConfig = envelope.payload
+            }
+        case "quickReplies":
+            Task { await refreshQuickReplies() }
+        case "messageMenu":
+            if let envelope = try? decoder.decode(STBridgeEnvelope<STMessageMenuRequest>.self, from: data) {
+                messageMenu = envelope.payload
+            }
+        case "leaveFull":
+            presentation = .companion
+        default:
+            break
+        }
+    }
+
+    private func apply(snapshot: STSnapshot) {
+        self.snapshot = snapshot
+        theme = snapshot.theme.theme
+        background = snapshot.background.flatMap { images.url(forServerPath: $0) }
+    }
+
+    // MARK: Reads
+
+    func refreshAll() async {
+        async let recent: Void = refreshRecentChats()
+        async let replies: Void = refreshQuickReplies()
+        async let registry: Void = refreshRegistries()
+        async let config: Void = refreshAIConfig()
+        _ = await (recent, replies, registry, config)
+    }
+
+    func refreshSnapshot() async {
+        if let value = try? await bridge.call("snapshot", as: STSnapshot.self) {
+            apply(snapshot: value)
+        }
+    }
+
+    func refreshRecentChats() async {
+        if let value = try? await bridge.call("recentChats", as: [STRecentChat].self) {
+            recentChats = value
+            recentChatsLoaded = true
+        }
+    }
+
+    func refreshQuickReplies() async {
+        if let value = try? await bridge.call("quickReplies", as: [STQuickReplySet].self) {
+            quickReplies = value
+        }
+    }
+
+    func refreshRegistries() async {
+        if let value = try? await bridge.call("commands", as: [STCommand].self) { commands = value }
+        if let value = try? await bridge.call("macros", as: [STMacro].self) { macros = value }
+    }
+
+    func refreshAIConfig() async {
+        if let value = try? await bridge.call("aiConfig", as: STAIConfig.self) { aiConfig = value }
+    }
+
+    func chats(of subject: STSubject) async -> [STChatFile] {
+        switch subject {
+        case .character(let avatar):
+            (try? await bridge.call("characterChats", ["avatar": avatar], as: [STChatFile].self)) ?? []
+        case .group(let id):
+            (try? await bridge.call("groupChats", ["id": id], as: [STChatFile].self)) ?? []
+        }
+    }
+
+    // MARK: Lookups
+
+    func character(_ avatar: String?) -> STCharacter? {
+        guard let avatar else { return nil }
+        return snapshot?.characters.first { $0.avatar == avatar }
+    }
+
+    func group(_ id: String?) -> STGroup? {
+        guard let id else { return nil }
+        return snapshot?.groups.first { $0.id == id }
+    }
+
+    func name(of subject: STSubject) -> String {
+        switch subject {
+        case .character(let avatar): character(avatar)?.name ?? avatar
+        case .group(let id): group(id)?.name ?? "Group"
+        }
+    }
+
+    func avatarURL(of subject: STSubject) -> URL? {
+        switch subject {
+        case .character(let avatar): images.avatarThumbnail(file: avatar)
+        case .group(let id): group(id)?.members.first.flatMap { images.avatarThumbnail(file: $0) }
+        }
+    }
+
+    func personaAvatarURL(_ persona: STPersona?) -> URL? {
+        guard let persona else { return nil }
+        var components = URLComponents()
+        components.path = "/thumbnail"
+        components.queryItems = [URLQueryItem(name: "type", value: "persona"), URLQueryItem(name: "file", value: persona.avatar)]
+        return components.string.flatMap { images.url(forServerPath: $0) }
+    }
+
+    // MARK: Actions
+
+    /// Runs a bridge action and surfaces a failure as a notice instead of failing silently.
+    func perform(_ method: String, _ args: [String: Any] = [:]) async {
+        do {
+            try await bridge.run(method, args)
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    func open(_ subject: STSubject, chatFile: String? = nil) async {
+        requestedSubject = subject
+        await commitPendingDelete()
+        var args: [String: Any] = [:]
+        switch subject {
+        case .character(let avatar): args["avatar"] = avatar
+        case .group(let id): args["groupId"] = id
+        }
+        if let chatFile { args["chat"] = chatFile }
+        await perform("openChat", args)
+    }
+
+    /// Starts a new chat with the open character or group, optionally on one of the alternate greetings.
+    func newChat(greeting: Int? = nil) async {
+        await commitPendingDelete()
+        var args: [String: Any] = [:]
+        if let greeting { args["greeting"] = greeting }
+        await perform("newChat", args)
+    }
+
+    func send(_ text: String) async { await perform("send", ["text": text]) }
+    func stop() async { await perform("stop") }
+    func swipe(_ direction: SwipeDirection) async { await perform("swipe", ["direction": direction.rawValue]) }
+    /// A new reply for the last message. There is no Regenerate or Continue; this replaces both.
+    func newSwipe() async { await perform("newSwipe") }
+
+    func runQuickReply(_ reply: STQuickReply) async {
+        await perform("runQuickReply", ["set": reply.setName, "id": reply.id])
+    }
+
+    func setPinned(_ reply: STQuickReply, pinned: Bool) async {
+        await perform("setQuickReplyPinned", ["set": reply.setName, "id": reply.id, "pinned": pinned])
+        await refreshQuickReplies()
+    }
+
+    func messageAction(_ action: MessageAction, index: Int) async {
+        if action == .openInSillyTavern { presentation = .full }
+        await perform("messageAction", ["action": action.rawValue, "index": index])
+    }
+
+    /// Opens SillyTavern's own message editor in place, in the transcript.
+    func editMessage(index: Int) async {
+        await perform("editMessage", ["index": index])
+    }
+
+    /// Deletes a message after a short undo window. The message is hidden meanwhile and deleted
+    /// for real through SillyTavern when the window ends; nothing is faked or kept by the app.
+    func deleteWithUndo(index: Int) async {
+        await commitPendingDelete()
+        pendingDelete = PendingDelete(index: index, chatId: chat.chatId)
+        await perform("setPendingDelete", ["index": index, "pending": true])
+        deleteCommit = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            await self?.commitPendingDelete()
+        }
+    }
+
+    func undoDelete() async {
+        guard let pending = pendingDelete else { return }
+        deleteCommit?.cancel()
+        pendingDelete = nil
+        await perform("setPendingDelete", ["index": pending.index, "pending": false])
+    }
+
+    private func commitPendingDelete() async {
+        guard let pending = pendingDelete else { return }
+        deleteCommit?.cancel()
+        pendingDelete = nil
+        guard pending.chatId == chat.chatId else { return }
+        await perform("messageAction", ["action": MessageAction.delete.rawValue, "index": pending.index])
+    }
+
+    func setFavourite(_ avatar: String, _ fav: Bool) async {
+        await perform("setFavourite", ["avatar": avatar, "fav": fav])
+        await refreshSnapshot()
+    }
+
+    func setPersona(_ avatar: String) async {
+        await perform("setPersona", ["avatar": avatar])
+        await refreshSnapshot()
+    }
+
+    func triggerGroupMember(_ avatar: String?) async {
+        if let avatar {
+            await perform("triggerMember", ["avatar": avatar])
+        }
+    }
+
+    func setConnectionProfile(_ id: String) async {
+        await perform("setConnectionProfile", ["id": id])
+        await refreshAIConfig()
+    }
+
+    func setPreset(_ name: String) async {
+        await perform("setPreset", ["name": name])
+        await refreshAIConfig()
+    }
+
+    func setReasoningEffort(_ value: String) async {
+        await perform("setReasoningEffort", ["value": value])
+        await refreshAIConfig()
+    }
+
+    func setTemperature(_ value: Double) async {
+        await perform("setTemperature", ["value": value])
+    }
+
+    /// SillyTavern's own "Auto-scroll chat" setting, shown in the app's Reading settings.
+    func setAutoScroll(_ value: Bool) async {
+        await perform("setAutoScroll", ["value": value])
+        await refreshSnapshot()
+    }
+
+    func renameChat(_ name: String) async {
+        await perform("renameChat", ["name": name])
+    }
+
+    func deleteChat(of subject: STSubject, fileName: String) async {
+        var args: [String: Any] = ["chat": fileName]
+        switch subject {
+        case .character(let avatar): args["avatar"] = avatar
+        case .group(let id): args["groupId"] = id
+        }
+        await perform("deleteChat", args)
+        await refreshRecentChats()
+    }
+
+    /// Shows the system find bar for the open transcript.
+    func findInChat() {
+        webView.findInteraction?.presentFindNavigator(showingReplace: false)
+    }
+
+    /// Opens full SillyTavern, optionally at one of its panels.
+    func openFull(panel: String? = nil) {
+        setPresentation(.full, panel: panel)
+    }
+
+    func closeFull() {
+        setPresentation(.companion)
+    }
+
+    // MARK: Basic auth
+
+    fileprivate func handleBasicAuth(_ challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        if challenge.previousFailureCount == 0, let saved = credentials.basicAuth(for: profile.id) {
+            return (.useCredential, URLCredential(user: saved.user, password: saved.password, persistence: .forSession))
+        }
+        let credential: URLCredential? = await withCheckedContinuation { continuation in
+            basicAuthRequest = BasicAuthRequest(
+                realm: challenge.protectionSpace.realm,
+                host: challenge.protectionSpace.host,
+                failedBefore: challenge.previousFailureCount > 0,
+                answer: { continuation.resume(returning: $0) }
+            )
+        }
+        guard let credential, let user = credential.user, let password = credential.password else {
+            return (.cancelAuthenticationChallenge, nil)
+        }
+        let saved = BasicAuthCredential(user: user, password: password)
+        credentials.saveBasicAuth(saved, for: profile.id)
+        images.basicAuthorization = saved.headerValue
+        return (.useCredential, credential)
+    }
+
+    func answerBasicAuth(user: String?, password: String?) {
+        guard let request = basicAuthRequest else { return }
+        basicAuthRequest = nil
+        if let user, let password {
+            request.answer(URLCredential(user: user, password: password, persistence: .forSession))
+        } else {
+            request.answer(nil)
+        }
+    }
+}
+
+enum SwipeDirection: String, Sendable {
+    case left
+    case right
+}
+
+enum MessageAction: String, CaseIterable, Sendable {
+    case copy, branch, checkpoint, hide, unhide, delete, openInSillyTavern
+}
+
+// MARK: - Navigation
+
+extension STRuntime: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let url = navigationAction.request.url else { return .cancel }
+        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? false
+        let sameOrigin = ServerAddress.sameOrigin(url, profile.url)
+        if !sameOrigin, url.scheme == "http" || url.scheme == "https", isMainFrame, navigationAction.navigationType == .linkActivated {
+            await UIApplication.shared.open(url)
+            return .cancel
+        }
+        if url.scheme != "http" && url.scheme != "https" && url.scheme != "about" && url.scheme != "blob" && url.scheme != "data" {
+            await UIApplication.shared.open(url)
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        guard navigationResponse.isForMainFrame, let http = navigationResponse.response as? HTTPURLResponse else { return .allow }
+        if http.statusCode == 403 {
+            phase = .failed(.refused)
+            readyTimeout?.cancel()
+            return .cancel
+        }
+        if http.statusCode >= 500 {
+            phase = .failed(.notSillyTavern("The server answered with error \(http.statusCode)."))
+            readyTimeout?.cancel()
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let path = webView.url?.path(), path.hasSuffix("/login") {
+            phase = .signIn
+            readyTimeout?.cancel()
+        } else if phase == .signIn {
+            // Signed in: SillyTavern itself is loading now.
+            phase = .loading
+            armReadyTimeout()
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
+        if case .failed = phase { return }
+        readyTimeout?.cancel()
+        phase = .failed(.unreachable(error.localizedDescription))
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
+        notice = error.localizedDescription
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // iOS may end the page's process while the app is in the background. Bring the same session back.
+        reconnect()
+    }
+
+    func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        switch challenge.protectionSpace.authenticationMethod {
+        case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest:
+            guard challenge.protectionSpace.host == profile.url.host() else { return (.performDefaultHandling, nil) }
+            return await handleBasicAuth(challenge)
+        default:
+            return (.performDefaultHandling, nil)
+        }
+    }
+}
+
+// MARK: - Page UI (dialogs, new windows)
+
+extension STRuntime: WKUIDelegate {
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = navigationAction.request.url {
+            UIApplication.shared.open(url)
+        }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        await PageDialogs.alert(message)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        await PageDialogs.confirm(message)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        await PageDialogs.prompt(prompt, defaultText: defaultText)
+    }
+}
+
+// MARK: - Script messages
+
+/// Holds the runtime weakly, because the content controller retains its handlers.
+private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var runtime: STRuntime?
+
+    init(_ runtime: STRuntime) {
+        self.runtime = runtime
+    }
+
+    /// WebKit reports 0 for a scheme's default port.
+    private static func effectivePort(_ port: Int, scheme: String) -> Int? {
+        if port != 0 { return port }
+        switch scheme {
+        case "http": return 80
+        case "https": return 443
+        default: return nil
+        }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        MainActor.assumeIsolated {
+            guard let runtime else { return }
+            // Only the server's own top-level page may talk to the app; never iframes or other origins.
+            let origin = message.frameInfo.securityOrigin
+            guard message.frameInfo.isMainFrame,
+                  origin.protocol == runtime.profile.url.scheme,
+                  origin.host == runtime.profile.url.host(),
+                  Self.effectivePort(origin.port, scheme: origin.protocol) == ServerAddress.effectivePort(runtime.profile.url)
+            else { return }
+            runtime.receive(message.body)
+        }
+    }
+}

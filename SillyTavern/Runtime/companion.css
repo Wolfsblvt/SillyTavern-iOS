@@ -1,0 +1,93 @@
+/*
+ * SillyTavern for iOS: companion presentation.
+ * With body.st-companion the page shows only SillyTavern's own transcript, inside the app's native
+ * header, swipe bar and composer. Without it, the page is the full original interface.
+ */
+
+/* Everything around the chat belongs to the app while in companion presentation. */
+body.st-companion #top-bar,
+body.st-companion #top-settings-holder,
+body.st-companion #form_sheld,
+body.st-companion #left-nav-panel,
+body.st-companion #right-nav-panel,
+body.st-companion #movingDivs,
+body.st-companion #character_popup,
+body.st-companion .swipe_left,
+body.st-companion .swipe_right,
+body.st-companion .swipes-counter,
+body.st-companion .mes_buttons,
+body.st-companion .extraMesButtonsHint,
+body.st-companion .extraMesButtons,
+body.st-companion #chat .last_mes .mes_block .swipeRightBlock {
+    display: none !important;
+}
+
+body.st-companion #sheld {
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+}
+
+body.st-companion #chat {
+    max-height: 100dvh !important;
+    height: 100dvh;
+    /* The native header and bottom band float over the transcript; these keep text clear of them. */
+    padding-top: calc(var(--st-companion-top, 0px) + 6px);
+    padding-bottom: calc(var(--st-companion-bottom, 0px) + 10px);
+    border: 0;
+    -webkit-touch-callout: none;
+    overscroll-behavior: contain;
+}
+
+/* Long-press opens the native message menu instead of iOS text selection. Editing keeps selection. */
+body.st-companion #chat .mes:not(:has(.edit_textarea)) .mes_text {
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+/* Unless the user asks for them, one-to-one chats drop the per-message avatar; groups always keep it. */
+body.st-companion:not(.st-companion-avatars):not(.st-companion-group) #chat .mes .mesAvatarWrapper {
+    display: none;
+}
+
+#chat .mes.st-companion-pending-delete {
+    display: none !important;
+}
+
+body.st-companion.st-companion-plain-quotes #chat q {
+    color: inherit;
+}
+
+/* The app's optional iOS look: system colours and type for the transcript, in place of the theme's. */
+body.st-companion.st-companion-ios {
+    --SmartThemeBodyColor: #000000;
+    --SmartThemeEmColor: rgba(60, 60, 67, 0.6);
+    --SmartThemeUnderlineColor: #b4281f;
+    --SmartThemeQuoteColor: #8f5600;
+    --SmartThemeBlurTintColor: #f2f2f7;
+    --SmartThemeChatTintColor: #ffffff;
+    --SmartThemeUserMesBlurTintColor: #f2f2f7;
+    --SmartThemeBotMesBlurTintColor: transparent;
+    --SmartThemeShadowColor: transparent;
+    --SmartThemeBorderColor: transparent;
+    --mainFontFamily: -apple-system, system-ui, sans-serif;
+    font-family: -apple-system, system-ui, sans-serif;
+}
+
+body.st-companion.st-companion-ios.st-companion-dark {
+    --SmartThemeBodyColor: #ffffff;
+    --SmartThemeEmColor: rgba(235, 235, 245, 0.6);
+    --SmartThemeUnderlineColor: #ff6a5a;
+    --SmartThemeQuoteColor: #efbd7a;
+    --SmartThemeBlurTintColor: #1c1c1e;
+    --SmartThemeChatTintColor: #000000;
+    --SmartThemeUserMesBlurTintColor: #2c2c2e;
+}
+
+/* Full SillyTavern sits under the app's native "Back to the app" bar. */
+body.st-companion-full {
+    padding-top: 0;
+}

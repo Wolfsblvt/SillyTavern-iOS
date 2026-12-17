@@ -1,0 +1,590 @@
+import SwiftUI
+
+/// The sheets a conversation opens.
+enum ConversationSheet: String, Identifiable {
+    case chats, ai, tray, tools, speaker
+    var id: String { rawValue }
+}
+
+/// One conversation: SillyTavern's own transcript in the retained page, with native chrome over it.
+///
+/// The header, stage and bottom band are SwiftUI and float over the page. Their sizes go to the page
+/// as insets, so SillyTavern keeps the transcript's text clear of them and scrolls under them.
+struct ConversationView: View {
+    let subject: STSubject
+    @Environment(STRuntime.self) private var runtime
+    @Environment(Navigator.self) private var navigator
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.palette) private var palette
+    @State private var sheet: ConversationSheet?
+    @State private var stageOpen: Bool?
+    @State private var composerFocused = false
+    @State private var pageFrame: CGRect = .zero
+    @State private var headerBottom: CGFloat = 0
+    @State private var dockTop: CGFloat = 0
+
+    private var isOpen: Bool { runtime.chat.subject == subject }
+
+    /// "Always" keeps the stage up, folding it while the user types; "On demand" opens it from the avatar.
+    private var showStage: Bool {
+        if let stageOpen { return stageOpen && !(composerFocused && settings.stage == .always) }
+        return settings.stage == .always && !composerFocused
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if navigator.wide && showStage {
+                StageView(subject: subject, layout: .column)
+                    .frame(width: 300)
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+            transcript
+        }
+        .animation(.snappy(duration: 0.28), value: showStage)
+        .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .sheet(item: $sheet) { which in
+            ConversationSheetView(which: which, subject: subject, sheet: $sheet)
+                .environment(runtime)
+                .environment(navigator)
+                .environment(settings)
+                .paletteStyled(palette)
+        }
+        .sheet(isPresented: messageMenuBinding) {
+            if let request = runtime.messageMenu {
+                MessageMenu(request: request)
+                    .environment(runtime)
+                    .paletteStyled(palette)
+            }
+        }
+        .onAppear {
+            if !isOpen && runtime.requestedSubject != subject {
+                Task { await runtime.open(subject) }
+            }
+        }
+        .task(id: insets) {
+            runtime.setTranscriptInsets(top: insets.top, bottom: insets.bottom)
+        }
+    }
+
+    private var transcript: some View {
+        ZStack {
+            ServerBackground()
+            RetainedWebView(placement: runtime.placement)
+                .ignoresSafeArea()
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pageFrame = $0 }
+                .accessibilityLabel("Messages")
+            if !isOpen {
+                TranscriptLoading()
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: isOpen)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                ConversationHeader(subject: subject, sheet: $sheet, stageOpen: Binding(
+                    get: { showStage },
+                    set: { stageOpen = $0 }
+                ))
+                if !navigator.wide && showStage {
+                    StageView(subject: subject, layout: .band)
+                        .frame(height: 240)
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottom = $0 }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Dock(subject: subject, sheet: $sheet, focused: $composerFocused)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dockTop = $0 }
+        }
+    }
+
+    private struct Insets: Equatable {
+        var top: CGFloat
+        var bottom: CGFloat
+    }
+
+    private var insets: Insets {
+        guard pageFrame.height > 0 else { return Insets(top: 0, bottom: 0) }
+        return Insets(
+            top: max(0, (headerBottom - pageFrame.minY).rounded()),
+            bottom: max(0, (pageFrame.maxY - dockTop).rounded())
+        )
+    }
+
+    private var messageMenuBinding: Binding<Bool> {
+        Binding(
+            get: { runtime.messageMenu != nil && navigator.openChatSubject == subject },
+            set: { if !$0 { runtime.messageMenu = nil } }
+        )
+    }
+}
+
+/// While SillyTavern switches to this chat: lines where the messages will be.
+private struct TranscriptLoading: View {
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Spacer()
+            ForEach(0..<4, id: \.self) { index in
+                VStack(alignment: .leading, spacing: 8) {
+                    RoundedRectangle(cornerRadius: 4).fill(palette.fill).frame(height: 11)
+                    RoundedRectangle(cornerRadius: 4).fill(palette.fill).frame(height: 11)
+                    RoundedRectangle(cornerRadius: 4).fill(palette.fill).frame(width: index.isMultiple(of: 2) ? 160 : 220, height: 11)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 24)
+        .frame(maxWidth: 680, maxHeight: .infinity, alignment: .bottomLeading)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement()
+        .accessibilityLabel("Loading chat")
+    }
+}
+
+// MARK: - Header
+
+private struct ConversationHeader: View {
+    let subject: STSubject
+    @Binding var sheet: ConversationSheet?
+    @Binding var stageOpen: Bool
+    @Environment(STRuntime.self) private var runtime
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.palette) private var palette
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let name = runtime.name(of: subject)
+        HStack(spacing: 4) {
+            if showsBack {
+                Button {
+                    dismiss()
+                } label: {
+                    HStack(spacing: 2) {
+                        Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold))
+                        Text(backLabel).font(palette.font(.body)).lineLimit(1)
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Back to \(backLabel)")
+            }
+            Button {
+                stageOpen.toggle()
+            } label: {
+                AvatarView(url: runtime.avatarURL(of: subject), loader: runtime.images, name: name, width: 36)
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Show or hide the character stage")
+            Button {
+                sheet = .chats
+            } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).font(palette.font(.section)).lineLimit(1)
+                    HStack(spacing: 3) {
+                        Text(runtime.chat.name ?? " ").lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                    }
+                    .font(palette.font(.meta))
+                    .foregroundStyle(palette.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(name), \(runtime.chat.name ?? ""). Chats, search and profile")
+            Button {
+                sheet = .ai
+            } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 18, weight: .medium))
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Model and sampler")
+        }
+        .padding(.horizontal, 8)
+        .bar(.top)
+    }
+
+    private var showsBack: Bool { !navigator.wide || navigator.path.count > 1 }
+
+    private var backLabel: String {
+        if navigator.path.count > 1 { return "Back" }
+        return navigator.tab == .library ? "Library" : "Chats"
+    }
+}
+
+// MARK: - Stage
+
+/// The character's art: a band above the chat on phones, a column beside it on wide layouts.
+struct StageView: View {
+    enum Layout { case band, column }
+    let subject: STSubject
+    let layout: Layout
+    @Environment(STRuntime.self) private var runtime
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            art
+            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                .allowsHitTesting(false)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(runtime.name(of: subject)).font(palette.font(.section)).foregroundStyle(.white)
+                if let chat = runtime.chat.name {
+                    Text(chat).font(palette.font(.meta)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                }
+            }
+            .padding(12)
+        }
+        .clipped()
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Character stage, \(runtime.name(of: subject))")
+    }
+
+    @ViewBuilder private var art: some View {
+        switch subject {
+        case .character(let avatar):
+            image(avatar)
+        case .group:
+            let members = runtime.chat.groupMembers.isEmpty ? (runtime.group(groupID)?.members ?? []) : runtime.chat.groupMembers
+            HStack(spacing: 1) {
+                ForEach(members.prefix(layout == .column ? 2 : 3), id: \.self) { image($0) }
+            }
+        }
+    }
+
+    private var groupID: String? {
+        if case .group(let id) = subject { return id }
+        return nil
+    }
+
+    private func image(_ avatar: String) -> some View {
+        ServerImage(url: runtime.images.characterArt(file: avatar), loader: runtime.images) { palette.fill }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped()
+    }
+}
+
+// MARK: - Dock: swipe bar, Quick Replies, composer
+
+private struct Dock: View {
+    let subject: STSubject
+    @Binding var sheet: ConversationSheet?
+    @Binding var focused: Bool
+    @Environment(STRuntime.self) private var runtime
+    @Environment(\.palette) private var palette
+    @State private var text = ""
+    @State private var selection: TextSelection?
+    @FocusState private var fieldFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Suggestions(text: $text, selection: $selection)
+            actionRow
+            if fieldFocused { KeyRow(text: $text, selection: $selection) }
+            composer
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .padding(.bottom, 6)
+        .bar(.bottom)
+        .frame(maxWidth: .infinity)
+        .onChange(of: fieldFocused) { _, value in focused = value }
+        .animation(.snappy(duration: 0.22), value: fieldFocused)
+    }
+
+    // MARK: Swipe bar and Quick Replies
+
+    private var actionRow: some View {
+        HStack(spacing: 8) {
+            if let last = runtime.chat.last, !last.isUser {
+                SwipeBar(last: last)
+            }
+            Spacer(minLength: 0)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if runtime.chat.groupId != nil {
+                        chip(label: "Who answers", systemImage: "person.2") { sheet = .speaker }
+                    }
+                    ForEach(pinned) { reply in
+                        chip(label: reply.label, systemImage: nil) {
+                            Task { await runtime.runQuickReply(reply) }
+                        }
+                    }
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            Button {
+                sheet = .tray
+            } label: {
+                Image(systemName: "square.grid.2x2")
+                    .font(.system(size: 16, weight: .medium))
+                    .frame(width: 40, height: 36)
+                    .background(RoundedRectangle(cornerRadius: palette.buttonRadius, style: .continuous).fill(palette.fill))
+            }
+            .accessibilityLabel("All Quick Replies")
+        }
+        .frame(minHeight: 44)
+    }
+
+    private var pinned: [STQuickReply] {
+        Array(runtime.quickReplies.flatMap(\.replies).filter(\.pinned).prefix(2))
+    }
+
+    private func chip(label: String, systemImage: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                if let systemImage { Image(systemName: systemImage).font(.system(size: 13)) }
+                Text(label).font(palette.font(.meta).weight(.semibold)).lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(RoundedRectangle(cornerRadius: palette.buttonRadius, style: .continuous).fill(palette.fill))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Composer
+
+    private var composer: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            Button {
+                sheet = .tools
+            } label: {
+                Image(systemName: palette.isSillyTavern ? "line.3.horizontal" : "plus")
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 40, height: 44)
+            }
+            .accessibilityLabel("Add and open: attachments, tools and SillyTavern")
+
+            TextField("Message \(firstName)", text: $text, selection: $selection, axis: .vertical)
+                .font(palette.font(.message))
+                .lineLimit(1...7)
+                .focused($fieldFocused)
+                .textInputAutocapitalization(.sentences)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(palette.fill))
+                .accessibilityIdentifier("composer")
+                .disabled(runtime.phase != .ready)
+
+            Button(action: sendOrStop) {
+                Image(systemName: runtime.chat.generating ? "stop.fill" : (palette.isSillyTavern ? "paperplane.fill" : "arrow.up"))
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(palette.isSillyTavern ? palette.text : .white)
+                    .frame(width: 40, height: 40)
+                    .background {
+                        if !palette.isSillyTavern { Circle().fill(palette.accent) }
+                    }
+                    .frame(height: 44)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .disabled(runtime.phase != .ready)
+            .accessibilityLabel(runtime.chat.generating ? "Stop" : "Send")
+            .accessibilityIdentifier("send")
+        }
+    }
+
+    private var firstName: String {
+        runtime.name(of: subject).split(separator: " ").first.map(String.init) ?? ""
+    }
+
+    private func sendOrStop() {
+        if runtime.chat.generating {
+            Task { await runtime.stop() }
+            return
+        }
+        let message = text
+        text = ""
+        selection = nil
+        Task { await runtime.send(message) }
+    }
+}
+
+/// Previous, the counter, next and New for the last reply; Greeting instead of New on the opener.
+private struct SwipeBar: View {
+    let last: STLastMessage
+    @Environment(STRuntime.self) private var runtime
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let busy = runtime.chat.generating
+        let count = max(last.swipeCount, 1)
+        HStack(spacing: 0) {
+            Button {
+                Task { await runtime.swipe(.left) }
+            } label: {
+                Image(systemName: "chevron.left").frame(width: 36, height: 36)
+            }
+            .disabled(busy || last.swipeId <= 0)
+            .accessibilityLabel("Previous")
+            Text("\(last.swipeId + 1) / \(count)")
+                .font(palette.font(.meta).monospacedDigit())
+                .foregroundStyle(palette.secondary)
+                .frame(minWidth: 40)
+                .accessibilityLabel("\(last.isGreeting ? "Greeting" : "Alternative") \(last.swipeId + 1) of \(count)")
+            Button {
+                Task { await runtime.swipe(.right) }
+            } label: {
+                Image(systemName: "chevron.right").frame(width: 36, height: 36)
+            }
+            .disabled(busy || last.swipeId >= count - 1)
+            .accessibilityLabel("Next")
+            if last.isGreeting {
+                Text("Greeting")
+                    .font(palette.font(.meta))
+                    .foregroundStyle(palette.tertiary)
+                    .padding(.leading, 6)
+            } else {
+                Button {
+                    Task { await runtime.newSwipe() }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkles")
+                        Text("New").font(palette.font(.meta).weight(.semibold))
+                    }
+                    .padding(.horizontal, 10)
+                    .frame(height: 32)
+                    .background(RoundedRectangle(cornerRadius: palette.buttonRadius, style: .continuous).fill(palette.fill))
+                }
+                .buttonStyle(.plain)
+                .disabled(busy || runtime.phase != .ready)
+                .accessibilityLabel("New swipe")
+                .padding(.leading, 4)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(last.isGreeting ? "Greetings" : "Alternatives for the last reply")
+    }
+}
+
+/// The keys the phone keyboard makes awkward: roleplay asterisks, quotes, commands and macros.
+private struct KeyRow: View {
+    @Binding var text: String
+    @Binding var selection: TextSelection?
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 6) {
+            key("*…*", label: "Actions in asterisks") { insert("*", "*") }
+            key("\"…\"", label: "Quotation marks") { insert("\"", "\"") }
+            key("/", label: "Slash command") { insert("/", "") }
+            key("{{ }}", label: "Macro") { insert("{{", "}}") }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func key(_ title: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(palette.font(.command))
+                .padding(.horizontal, 12)
+                .frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: palette.fieldRadius, style: .continuous).fill(palette.fill))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// Wraps the selection (or inserts at the cursor) and leaves the cursor inside the pair.
+    private func insert(_ open: String, _ close: String) {
+        var range = text.endIndex..<text.endIndex
+        if let selection, case .selection(let selected) = selection.indices {
+            range = selected
+        }
+        let selected = String(text[range])
+        let offset = text.distance(from: text.startIndex, to: range.lowerBound)
+        text.replaceSubrange(range, with: open + selected + close)
+        let cursor = text.index(text.startIndex, offsetBy: offset + open.count + selected.count)
+        selection = TextSelection(insertionPoint: cursor)
+    }
+}
+
+/// Compact `/` and `{{` autocomplete from SillyTavern's own command and macro registries.
+private struct Suggestions: View {
+    @Binding var text: String
+    @Binding var selection: TextSelection?
+    @Environment(STRuntime.self) private var runtime
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let items = suggestions
+        if !items.isEmpty {
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(items) { item in
+                        Button {
+                            apply(item)
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(item.title).font(palette.font(.command)).foregroundStyle(palette.accent)
+                                Text(item.help)
+                                    .font(palette.font(.meta))
+                                    .foregroundStyle(palette.secondary)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 40)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(maxHeight: 200)
+            .fixedSize(horizontal: false, vertical: true)
+            .panel()
+            .accessibilityLabel(items.first?.kind == .command ? "Commands" : "Macros")
+        }
+    }
+
+    private struct Item: Identifiable {
+        enum Kind { case command, macro }
+        let kind: Kind
+        let name: String
+        let help: String
+        var id: String { name }
+        var title: String { kind == .command ? "/\(name)" : "{{\(name)}}" }
+    }
+
+    private var suggestions: [Item] {
+        if text.hasPrefix("/"), !text.contains(where: \.isWhitespace) {
+            let query = text.dropFirst().lowercased()
+            return runtime.commands
+                .filter { query.isEmpty || $0.name.lowercased().hasPrefix(query) || $0.aliases.contains { $0.lowercased().hasPrefix(query) } }
+                .prefix(8)
+                .map { Item(kind: .command, name: $0.name, help: plain($0.help)) }
+        }
+        if let open = text.range(of: "{{", options: .backwards) {
+            let tail = text[open.upperBound...]
+            guard !tail.contains("}"), !tail.contains(where: \.isWhitespace) else { return [] }
+            let query = tail.lowercased()
+            return runtime.macros
+                .filter { query.isEmpty || $0.name.lowercased().hasPrefix(query) }
+                .prefix(8)
+                .map { Item(kind: .macro, name: $0.name, help: plain($0.help)) }
+        }
+        return []
+    }
+
+    private func apply(_ item: Item) {
+        switch item.kind {
+        case .command:
+            text = "/\(item.name) "
+        case .macro:
+            if let open = text.range(of: "{{", options: .backwards) {
+                text.replaceSubrange(open.lowerBound..<text.endIndex, with: "{{\(item.name)}}")
+            }
+        }
+        selection = TextSelection(insertionPoint: text.endIndex)
+    }
+
+    private func plain(_ help: String) -> String {
+        help.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\n", with: " ")
+    }
+}

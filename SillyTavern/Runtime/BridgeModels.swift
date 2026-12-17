@@ -1,0 +1,194 @@
+import Foundation
+
+// Shapes the injected companion adapter (Bridge/companion.js) sends to the app.
+// They are projections of SillyTavern's own state; the app keeps no second copy of chats or settings.
+
+struct STSnapshot: Decodable, Sendable {
+    var version: String?
+    var userHandle: String?
+    var persona: STPersona?
+    var personas: [STPersona]
+    var theme: STThemeSettings
+    var background: String?
+    /// SillyTavern's "Auto-scroll chat" user setting.
+    var autoScroll: Bool?
+    var characters: [STCharacter]
+    var groups: [STGroup]
+    var tags: [STTag]
+}
+
+struct STPersona: Decodable, Identifiable, Hashable, Sendable {
+    var avatar: String
+    var name: String
+    var note: String?
+    var id: String { avatar }
+}
+
+struct STCharacter: Decodable, Identifiable, Hashable, Sendable {
+    /// The avatar file name, SillyTavern's stable key for a character.
+    var avatar: String
+    var name: String
+    var fav: Bool
+    var tags: [String]
+    var creatorNotes: String?
+    var description: String?
+    var chat: String?
+    var dateLastChat: Double?
+    var greetings: Int
+    var id: String { avatar }
+}
+
+struct STGroup: Decodable, Identifiable, Hashable, Sendable {
+    var id: String
+    var name: String
+    var members: [String]
+    var fav: Bool
+    var chatId: String?
+    var chats: [String]
+    var dateLastChat: Double?
+}
+
+struct STTag: Decodable, Identifiable, Hashable, Sendable {
+    var id: String
+    var name: String
+}
+
+/// A conversation subject: one character or one group.
+enum STSubject: Hashable, Sendable {
+    case character(String)
+    case group(String)
+
+    var key: String {
+        switch self {
+        case .character(let avatar): "c:\(avatar)"
+        case .group(let id): "g:\(id)"
+        }
+    }
+}
+
+/// One row of the Chats home: the latest conversation of one character or group.
+struct STRecentChat: Decodable, Identifiable, Hashable, Sendable {
+    var fileName: String
+    var chatName: String
+    var characterAvatar: String?
+    var groupId: String?
+    var lastMessage: String
+    var lastSpeaker: String?
+    var lastIsUser: Bool
+    var lastDate: Double?
+    var messageCount: Int
+
+    var id: String { subject?.key ?? fileName }
+
+    var subject: STSubject? {
+        if let groupId { return .group(groupId) }
+        if let characterAvatar { return .character(characterAvatar) }
+        return nil
+    }
+}
+
+/// One chat file of a character or group.
+struct STChatFile: Decodable, Identifiable, Hashable, Sendable {
+    var fileName: String
+    var messageCount: Int
+    var lastMessage: String
+    var lastDate: Double?
+    var isBranch: Bool
+    var id: String { fileName }
+}
+
+/// What the conversation chrome needs to know about the open chat.
+struct STChatState: Decodable, Equatable, Sendable {
+    var chatId: String?
+    var characterAvatar: String?
+    var groupId: String?
+    var name: String?
+    var generating: Bool
+    var messageCount: Int
+    var last: STLastMessage?
+    var groupMembers: [String]
+
+    static let none = STChatState(chatId: nil, characterAvatar: nil, groupId: nil, name: nil, generating: false, messageCount: 0, last: nil, groupMembers: [])
+
+    var subject: STSubject? {
+        if let groupId { return .group(groupId) }
+        if let characterAvatar { return .character(characterAvatar) }
+        return nil
+    }
+}
+
+struct STLastMessage: Decodable, Equatable, Sendable {
+    var index: Int
+    var isUser: Bool
+    var swipeId: Int
+    var swipeCount: Int
+    /// The chat's opening message, where swipes choose a greeting instead of generating.
+    var isGreeting: Bool
+}
+
+struct STQuickReplySet: Decodable, Identifiable, Hashable, Sendable {
+    var name: String
+    var scope: String
+    var replies: [STQuickReply]
+    var id: String { "\(scope):\(name)" }
+}
+
+struct STQuickReply: Decodable, Identifiable, Hashable, Sendable {
+    var setName: String
+    var id: Int
+    var label: String
+    var title: String?
+    var icon: String?
+    var pinned: Bool
+    /// A reply whose context menu opens further sets, shown as a drill-in list.
+    var children: [STQuickReplySet]?
+}
+
+struct STCommand: Decodable, Identifiable, Hashable, Sendable {
+    var name: String
+    var aliases: [String]
+    var help: String
+    var id: String { name }
+}
+
+struct STMacro: Decodable, Identifiable, Hashable, Sendable {
+    var name: String
+    var help: String
+    var id: String { name }
+}
+
+struct STAIConfig: Decodable, Equatable, Sendable {
+    var profiles: [STConnectionProfile]
+    var selectedProfile: String?
+    var presets: [String]
+    var selectedPreset: String?
+    /// SillyTavern's reasoning effort value, or nil when the current API has none.
+    var reasoningEffort: String?
+    var reasoningOptions: [String]
+    var temperature: Double?
+}
+
+struct STConnectionProfile: Decodable, Identifiable, Hashable, Sendable {
+    var id: String
+    var name: String
+    var detail: String?
+}
+
+/// A long-press on a message in the transcript.
+struct STMessageMenuRequest: Decodable, Equatable, Sendable {
+    var index: Int
+    var isUser: Bool
+    var isSystem: Bool
+    var isHidden: Bool
+    var text: String
+}
+
+/// Events the adapter posts. `type` selects the payload.
+struct STBridgeEvent: Decodable, Sendable {
+    var type: String
+}
+
+struct STBridgeEnvelope<Payload: Decodable & Sendable>: Decodable, Sendable {
+    var type: String
+    var payload: Payload
+}
