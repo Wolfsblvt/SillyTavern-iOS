@@ -34,6 +34,8 @@ Wolf explicitly selected native mobile notifications, including necessary core c
 
 The repository was created private by Wolf. Wolf authorized making it public once baseline and scaffolding are ready, with free builds. Current documentation-only source is not that baseline. Before the visibility change, exercise the free build path and inspect the exact candidate (including history/fixtures) for private data, credentials, license/asset/provenance and truthful readiness. Do not confuse visibility with signed build distribution, TestFlight, notarization or App Store approval. Upstream changes, public naming, store release and operation of paid infrastructure are distinct consequences.
 
+**Standing:** public since 2026-12-17, once the first tranche compiled and passed its unit tests on the macOS runner. Before the change the whole history, branches, pull-request text and commit messages were checked for private hosts, credentials and personal data (none; the only addresses are invented examples), and the bundled fonts carry their OFL text. No signed build is distributed publicly; Wolf's own devices get theirs through the Wolf Ops signing lane.
+
 ## D06 — The ratified app design is the implementation baseline (2026-12-17)
 
 **Decision:** The interactive [design mockup](design/mockup/) and its documents ([DESIGN.md](DESIGN.md), [Experience](design/experience.md), [Implementation](design/implementation.md)) are the accepted experience the native app is built from. Wolf ratified the rendered whole: "Ratify it."
@@ -142,7 +144,7 @@ The SillyTavern look, the iOS look, all themes, text sizes and every function st
 
 **Why:** Wolf: "Use Mac builds with the Mac action runner as Ops documents for the builds. I do not own a Mac, and won't plan to anytime soon. This is the only way."
 
-**Current consequence:** No local build exists on Windows. While the repository is private, every run uses billed minutes and is batched and reported. After publication, runs on public repositories are not billed.
+**Current consequence:** No local build exists on Windows. While the repository was private every run used billed minutes and was dispatched by hand. Since it became public on 2026-12-17, runs are free and the workflow runs on every pull request and push to `main`. It builds with Xcode 27, because the iPhone Duo gives its inner display only to apps built with the iOS 27.1 SDK or later. It also builds the unsigned device app that the Wolf Ops first-party lane fetches, signs and publishes, as it does for Foldfinch; this repository holds nothing signing-related.
 
 ## D18 — One retained WKWebView with an injected adapter, on iOS 18 and later (2026-12-17)
 

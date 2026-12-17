@@ -21,7 +21,7 @@ The app:
 - `SillyTavernTests/`: Swift Testing unit tests.
 - `Config/Info.plist`: the app's Info.plist.
 - `testing/fixtures/`: synthetic SillyTavern content and a mock model for live testing.
-- `scripts/`: `ci-ios.sh`, the build and test command, and the font conversion.
+- `scripts/`: `ci-ios.sh`, the test command; `build-unsigned-ipa.sh`, the unsigned device build the Wolf Ops lane signs; and the font conversion.
 - `.github/workflows/ios.yml`: the manually dispatched macOS build and test.
 
 Core SillyTavern changes belong in SillyTavern's own repository, as small pull requests against `staging` ([D16](DECISIONS.md)). An operated notification sender, if chosen, requires its own coherent ownership and deployment decision.

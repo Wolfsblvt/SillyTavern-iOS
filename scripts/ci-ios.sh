@@ -17,22 +17,24 @@ mkdir -p "$OUT"
 
 xcodebuild -version
 
-# The newest available simulator of a family on the newest iOS runtime that has one.
+# The newest available simulator whose name starts with the first matching prefix, on the newest
+# iOS runtime that has one. A device family can ship in a runtime of its own.
 newest() {
     xcrun simctl list devices available --json | python3 -c '
 import json, sys
-family = sys.argv[1]
 data = json.load(sys.stdin)["devices"]
 runtimes = sorted((r for r in data if "iOS" in r), key=lambda r: [int(p) for p in r.rsplit("iOS-", 1)[-1].split("-")])
-for runtime in reversed(runtimes):
-    devices = [d for d in data[runtime] if d["name"].startswith(family)]
-    if devices:
-        print(devices[-1]["udid"])
-        break
-' "$1"
+for prefix in sys.argv[1:]:
+    for runtime in reversed(runtimes):
+        devices = [d for d in data[runtime] if d["name"].startswith(prefix)]
+        if devices:
+            print(devices[-1]["udid"])
+            sys.exit(0)
+' "$@"
 }
-PHONE="$(newest iPhone)"
-PAD="$(newest iPad)"
+# The iPhone Duo is Wolf's own phone and the layout the app has to get right first.
+PHONE="$(newest "iPhone Duo" iPhone)"
+PAD="$(newest "iPad Pro 13" iPad)"
 if [ -z "$PHONE" ] || [ -z "$PAD" ]; then
     echo "An iPhone and an iPad simulator are needed." >&2
     exit 1

@@ -9,7 +9,7 @@ Open your existing characters and chats from an interface that feels like a mess
 
 ## Where to begin
 
-This private repository holds the app's first tranche, its documentation and the ratified design. It builds and runs on the iOS simulator through a GitHub macOS runner; there is no signed or installable build yet. Source is intended to become public after the initial baseline is ready; full functional use and independently built versions are intended to be free. Optional supporter cosmetics may be offered in the official distribution.
+This repository holds the app's first tranche, its documentation and the ratified design. It builds and is tested on iOS simulators through GitHub's macOS runners; there is no public installable build yet. Full functional use and independently built versions are intended to be free. Optional supporter cosmetics may be offered in the official distribution.
 
 - [Product vision](docs/VISION.md) — why this companion exists.
 - [Current direction](docs/DIRECTION.md) — the first useful app and subsequent capabilities.
@@ -21,4 +21,6 @@ You will need an existing SillyTavern instance for the app's intended use. [Sill
 
 ## License and availability
 
-SillyTavern for iOS is licensed under the [GNU Affero General Public License v3.0](LICENSE), the same licence as SillyTavern. The repository stays private until the first buildable baseline is ready, and then becomes public with a free build path. The project's intended association and naming are subject to truthful release metadata.
+SillyTavern for iOS is licensed under the [GNU Affero General Public License v3.0](LICENSE), the same licence as SillyTavern. The project's intended association and naming are subject to truthful release metadata.
+
+An open-source project from Wolfsblvt Works.

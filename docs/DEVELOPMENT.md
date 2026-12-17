@@ -6,12 +6,12 @@ This guide is the development entry point for the app. It explains how the code 
 
 ## What you need
 
-- **To build and test:** macOS with Xcode 26. Nobody on the project owns a Mac, so builds run on GitHub-hosted `macos-26` runners ([D17](DECISIONS.md)). The app targets iOS and iPadOS 18 and later.
+- **To build and test:** macOS with Xcode 27. Nobody on the project owns a Mac, so builds run on GitHub-hosted `xcode-27` runners ([D17](DECISIONS.md)). Xcode 27 is needed for the iPhone Duo, which gives its inner display only to apps built with the iOS 27.1 SDK or later. The app targets iOS and iPadOS 18 and later.
 - **To work on the page adapter and test fixtures:** Node.js and a SillyTavern checkout. This works on any host.
 
 ## Build and test
 
-The one root command builds the app without signing and runs its unit and UI tests on the newest available iPhone and iPad simulators, side by side:
+The one root command builds the app without signing and runs its unit and UI tests on the iPhone Duo simulator (or the newest iPhone) and the newest iPad Pro, side by side:
 
 ```sh
 ./scripts/ci-ios.sh
@@ -19,7 +19,7 @@ The one root command builds the app without signing and runs its unit and UI tes
 
 Results land in `artifacts/test/`: the `.xcresult` bundle, the build log and the UI tests' screenshots in `screenshots/`. With `ST_SERVER_URL` set to a test SillyTavern, the UI tests run the connected journey on both devices: the server's chats, a conversation, a sent message and its streamed reply in SillyTavern's transcript, then full SillyTavern and back on the same page. Without it they check only the connect screen. To get that SillyTavern on a Mac, run `./testing/fixtures/serve-sillytavern.sh` first: it clones SillyTavern with the [core changes the app needs](#minimum-sillytavern) into a temporary folder, prepares it with `prepare-sillytavern.mjs`, starts it on port 8011 with the mock model and seeds the synthetic content.
 
-Without a Mac, dispatch the workflow on GitHub's macOS runner, which does both, and wait for it:
+Without a Mac, the [`ios.yml`](../.github/workflows/ios.yml) workflow does both on GitHub's macOS runners for every pull request and every push to `main`. Changes only to `docs/` or Markdown files don't start it. To run it on a branch without a pull request:
 
 ```powershell
 gh workflow run ios.yml --ref <branch>
@@ -29,7 +29,13 @@ gh workflow run ios.yml --ref <branch>
 gh run watch --exit-status
 ```
 
-The run keeps `artifacts/test/` as the `ios-test-results` artifact for seven days. While the repository is private, every macOS minute is billed: batch changes into one run, don't dispatch speculatively, and report each run's minutes in the owning Plan room. The workflow never signs the app or delivers it to a device. That belongs to the Wolf Ops signing lane.
+The run keeps `artifacts/test/` as the `ios-test-results` artifact for seven days. The repository is public, so runs are free.
+
+## Device builds
+
+`./scripts/build-unsigned-ipa.sh` builds the Release app for devices without signing and packs it as `artifacts/ipa/SillyTavern-unsigned.ipa`. It checks what the signer and TestFlight expect: one app with no extensions, the bundle ID `com.wolfsblvt.sillytavern`, the build number, the privacy manifest and the export-compliance answer. `BUILD_NUMBER` sets the build number; each signed build has to be newer than the last.
+
+The workflow's `device` job runs it with the run number as the build number and keeps the IPA as the `sillytavern-unsigned` artifact for seven days, with its SHA-256 in the run summary. The [Wolf Ops first-party signing lane](https://github.com/Wolfsblvt/wolf-ops/blob/main/services/ios-install/README.md#wolfs-own-apps) fetches that artifact from a successful run, signs it for Wolf's registered devices and publishes it to his install page, as it does for Foldfinch. TestFlight goes through the same lane. This repository holds nothing signing-related and never delivers to a device.
 
 A development launch argument connects the app at startup when no server is saved yet: `-STServerURL http://127.0.0.1:8000`.
 
@@ -46,7 +52,7 @@ A development launch argument connects the app at startup when no server is save
 | `SillyTavernTests` | Swift Testing unit tests |
 | `SillyTavernUITests` | The XCTest UI journey on a simulator |
 | `testing/fixtures` | Synthetic SillyTavern content, a mock model, and the scripts that prepare and start a disposable SillyTavern |
-| `scripts` | The build script and the font conversion |
+| `scripts` | The test and device build scripts and the font conversion |
 
 Xcode uses synchronized folders, so a new file under `SillyTavern/` or `SillyTavernTests/` joins its target without a project edit. Resources are copied flat into the app bundle. Every text file is LF ([.gitattributes](../.gitattributes)). The Xcode project and the scheme are checked in; `xcuserdata` is not.
 
