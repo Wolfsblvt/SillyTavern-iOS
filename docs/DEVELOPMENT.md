@@ -77,7 +77,7 @@ The adapter checks for the core APIs it relies on. When they are missing, the ap
 - the `THEME_UPDATED` event ([SillyTavern#6395](https://github.com/SillyTavern/SillyTavern/pull/6395))
 - the `BACKGROUND_CHANGED` event ([SillyTavern#6396](https://github.com/SillyTavern/SillyTavern/pull/6396))
 
-All three are open upstream. Until a SillyTavern release contains them, testing uses SillyTavern with those branches merged, which is what `serve-sillytavern.sh` builds by default. The minimum supported version is the first release that ships all three ([D16](DECISIONS.md)).
+All three were merged into SillyTavern's `staging` on 2026-12-17 and are not in a release yet. Until one ships them, testing uses `staging`, which is what `serve-sillytavern.sh` clones by default. The minimum supported version is the first release that ships all three ([D16](DECISIONS.md)).
 
 ## Fonts
 

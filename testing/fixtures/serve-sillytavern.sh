@@ -6,17 +6,17 @@
 # Never point this at a real SillyTavern: it clones a fresh copy into ST_DIR and rewrites its defaults.
 #
 #   ST_DIR       where to clone SillyTavern (default: $RUNNER_TEMP/sillytavern or a temp dir)
-#   ST_REPO      the SillyTavern repository to clone (default: Wolfsblvt/SillyTavern, the core PR fork)
-#   ST_BRANCHES  branches merged into the tested SillyTavern, in order. Until the core pull requests the
-#                app needs (docs/DEVELOPMENT.md, Minimum SillyTavern) land in staging, these are their
-#                branches; afterwards this becomes "staging".
+#   ST_REPO      the SillyTavern repository to clone (default: upstream SillyTavern)
+#   ST_BRANCHES  the branch to test, then any branches merged into it, such as an unmerged core change
+#                the app is about to rely on. Default: "staging", which has the core changes the app
+#                needs until a release does (docs/DEVELOPMENT.md, Minimum SillyTavern).
 #   ST_PORT      SillyTavern's port (default 8011); the mock model listens on 8124
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ST_DIR="${ST_DIR:-${RUNNER_TEMP:-$(mktemp -d)}/sillytavern}"
-ST_REPO="${ST_REPO:-https://github.com/Wolfsblvt/SillyTavern.git}"
-ST_BRANCHES="${ST_BRANCHES:-feat/context-send-chat-input feat/theme-updated-event feat/background-changed-event}"
+ST_REPO="${ST_REPO:-https://github.com/SillyTavern/SillyTavern.git}"
+ST_BRANCHES="${ST_BRANCHES:-staging}"
 ST_PORT="${ST_PORT:-8011}"
 LOGS="$ROOT/artifacts/test"
 mkdir -p "$LOGS"

@@ -25,7 +25,7 @@ Deliver a real, installable iPhone/iPad companion that connects to an existing s
 
 Wolf ratified the interactive [design mockup](design/README.md) on 2026-12-17. The first native tranche, steps 1 to 4 above, is implemented as a SwiftUI app with its Xcode project, unit tests and a macOS build route ([Development](DEVELOPMENT.md)). Its page adapter is exercised live against a test SillyTavern. Simulator evidence comes from the macOS runner. It targets iOS 18 and later ([D18](DECISIONS.md)).
 
-Three small core changes are open upstream as draft pull requests against SillyTavern `staging`. The app's minimum SillyTavern version is the first release that contains them. The licence is AGPL-3.0 ([D15](DECISIONS.md)). The bundle identifier is provisional.
+Three small core changes the app needs were merged into SillyTavern `staging` on 2026-12-17. The app's minimum SillyTavern version is the first release that contains them. The licence is AGPL-3.0 ([D15](DECISIONS.md)). The bundle identifier is provisional.
 
 Still open:
 
