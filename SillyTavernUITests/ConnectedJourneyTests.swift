@@ -117,6 +117,33 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Group conversation")
     }
 
+    /// A character with expression sprites: the stage shows the sprite SillyTavern's Character Expressions
+    /// picked and names the expression. The fixture gives Mirelle three sprites and a fallback of joy.
+    @MainActor
+    func testExpressionSpriteOnStage() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mirelle Vance")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 120), "Mirelle's chat did not appear.")
+        row.tap()
+
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        let stage = app.descendants(matching: .any).matching(identifier: "stage").firstMatch
+        if !stage.waitForExistence(timeout: 3) {
+            app.buttons["Show or hide the character stage"].tap()
+        }
+        XCTAssertTrue(stage.waitForExistence(timeout: 10), "The character stage did not open.")
+        waitUntil(stage, "label CONTAINS 'joy'", timeout: 30)
+        keepScreenshot(app, "Expression sprite")
+    }
+
     /// Text inside the SillyTavern page containing any of the given snippets.
     @MainActor
     private func webText(_ app: XCUIApplication, _ snippets: [String]) -> XCUIElement {

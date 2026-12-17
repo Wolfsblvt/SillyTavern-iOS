@@ -78,8 +78,11 @@ The adapter checks for the core APIs it relies on. When they are missing, the ap
 - the `BACKGROUND_CHANGED` event ([SillyTavern#6396](https://github.com/SillyTavern/SillyTavern/pull/6396))
 - `getContext().attachFiles`, `getPendingFileAttachments` and `clearPendingFileAttachments` for the composer's attachments ([SillyTavern#6408](https://github.com/SillyTavern/SillyTavern/pull/6408))
 - the `forceChId` option of `sendChatInput`, for Who answers next in group chats ([SillyTavern#6409](https://github.com/SillyTavern/SillyTavern/pull/6409)). The adapter can't detect it; an older SillyTavern ignores the choice and uses the group's reply order.
+- the `EXPRESSION_UPDATED` event of Character Expressions, for sprites on the stage ([SillyTavern#6410](https://github.com/SillyTavern/SillyTavern/pull/6410)). Without it the stage shows the card art and the page keeps SillyTavern's own sprite.
 
-The first three were merged into SillyTavern's `staging` on 2026-12-17; #6408 and #6409 are open. None is in a release yet. Until they are merged, the workflow tests `staging` with both pull requests merged in, through `serve-sillytavern.sh`'s `ST_BRANCHES` (`staging pull/6408/head pull/6409/head`); after they merge, `staging` alone is enough. The minimum supported version is the first release that ships all five ([D16](DECISIONS.md)).
+The first three were merged into SillyTavern's `staging` on 2026-12-17; #6408, #6409 and #6410 are open. None is in a release yet. Until they are merged, the workflow tests `staging` with those pull requests merged in, through `serve-sillytavern.sh`'s `ST_BRANCHES` (`staging pull/6408/head pull/6409/head pull/6410/head`); after they merge, `staging` alone is enough. The minimum supported version is the first release that ships all six ([D16](DECISIONS.md)).
+
+The fixture gives Mirelle Vance three generated sprites, and the prepared settings set Character Expressions' fallback expression to `joy`, since the test instance has no classifier.
 
 ## Fonts
 

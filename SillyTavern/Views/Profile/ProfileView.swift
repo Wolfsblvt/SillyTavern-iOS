@@ -9,6 +9,7 @@ struct ProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var chats: [STChatFile] = []
     @State private var loaded = false
+    @State private var sprites: STSprites?
 
     private var character: STCharacter? {
         if case .character(let avatar) = subject { return runtime.character(avatar) }
@@ -47,6 +48,7 @@ struct ProfileView: View {
                     chatsSection
                     if let character {
                         RowGroup(title: "Character") {
+                            expressionsRow
                             greetingsRow(character)
                             RowButton(title: "Edit in SillyTavern", subtitle: "Description, lore, advanced definitions", systemImage: "arrow.up.forward.square") {
                                 editInSillyTavern(panel: "Character editor")
@@ -72,6 +74,27 @@ struct ProfileView: View {
         .task(id: subject) {
             chats = await runtime.chats(of: subject)
             loaded = true
+            if let character { sprites = await runtime.sprites(of: character) }
+        }
+    }
+
+    private var expressionsRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "theatermasks").frame(width: 24).foregroundStyle(palette.secondary)
+            RowText(title: "Expressions", subtitle: expressionsSummary)
+        }
+        .padding(.horizontal, 16)
+        .frame(minHeight: 48)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("expressions")
+    }
+
+    private var expressionsSummary: String? {
+        guard let sprites else { return nil }
+        switch (sprites.count, sprites.enabled) {
+        case (0, _): return "No sprites. The stage shows the card art."
+        case (let count, true): return "\(count) \(count == 1 ? "sprite" : "sprites"). The stage follows the mood of each reply."
+        case (let count, false): return "\(count) \(count == 1 ? "sprite" : "sprites"). Character Expressions is off in SillyTavern, so the stage shows the card art."
         }
     }
 

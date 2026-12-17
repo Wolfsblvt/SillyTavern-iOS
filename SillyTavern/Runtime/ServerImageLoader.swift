@@ -30,8 +30,17 @@ final class ServerImageLoader {
         if let absolute = URL(string: path), absolute.scheme != nil {
             return ServerAddress.sameOrigin(absolute, baseURL) ? absolute : nil
         }
-        let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        var trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        // SillyTavern hands out some paths unencoded, such as sprites: /characters/Mirelle Vance/joy.png?t=1.
+        if URL(string: trimmed) == nil { trimmed = Self.encoded(trimmed) }
         return URL(string: trimmed, relativeTo: baseURL.appendingPathComponent(""))?.absoluteURL
+    }
+
+    private static func encoded(_ path: String) -> String {
+        let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let route = parts[0].addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? parts[0]
+        guard parts.count > 1 else { return route }
+        return route + "?" + (parts[1].addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? parts[1])
     }
 
     func avatarThumbnail(file: String) -> URL? {
@@ -91,27 +100,38 @@ final class ServerImageLoader {
 }
 
 /// An image from the connected server, with a placeholder in the active avatar shape while it loads.
+/// When the URL changes, the old image stays until the new one has loaded, then cross-fades to it, so
+/// an expression sprite changes the way SillyTavern's own does.
 struct ServerImage<Placeholder: View>: View {
     let url: URL?
     let loader: ServerImageLoader?
+    var contentMode: ContentMode = .fill
     @ViewBuilder var placeholder: () -> Placeholder
     @State private var image: UIImage?
 
     var body: some View {
-        Group {
+        ZStack {
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: contentMode)
+                    .id(ObjectIdentifier(image))
+                    .transition(.opacity)
             } else {
                 placeholder()
             }
         }
         .task(id: url) {
             guard let url, let loader else { image = nil; return }
+            let next: UIImage?
             if let cached = loader.cachedImage(for: url) {
-                image = cached
-                return
+                next = cached
+            } else {
+                next = await loader.image(for: url)
             }
-            image = await loader.image(for: url)
+            // A newer URL may have replaced this one while it loaded.
+            guard !Task.isCancelled, next !== image else { return }
+            withAnimation(image == nil ? nil : .easeInOut(duration: 0.25)) { image = next }
         }
     }
 }

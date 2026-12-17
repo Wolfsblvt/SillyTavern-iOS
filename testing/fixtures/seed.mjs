@@ -12,9 +12,9 @@ function png(width, height, pixel) {
     for (let y = 0; y < height; y++) {
         raw[y * (width * 4 + 1)] = 0;
         for (let x = 0; x < width; x++) {
-            const [r, g, b] = pixel(x, y);
+            const [r, g, b, a = 255] = pixel(x, y);
             const o = y * (width * 4 + 1) + 1 + x * 4;
-            raw[o] = r; raw[o + 1] = g; raw[o + 2] = b; raw[o + 3] = 255;
+            raw[o] = r; raw[o + 1] = g; raw[o + 2] = b; raw[o + 3] = a;
         }
     }
     const chunk = (type, data) => {
@@ -44,6 +44,20 @@ function avatar(hue, shape) {
         const body = Math.hypot((x - cx) / 1.5, y - H * 1.02) < 170;
         if (body) [r, g, b] = hsl((hue + 180) % 360, 0.45, 0.62);
         return [r, g, b];
+    });
+}
+
+// An expression sprite: the same abstract figure on a transparent background, its head tinted by mood.
+const MOODS = { neutral: 0, joy: 50, sadness: -60 };
+function sprite(hue, mood) {
+    const W = 256, H = 384;
+    const cx = W / 2;
+    return png(W, H, (x, y) => {
+        const head = Math.hypot(x - cx, y - H * 0.3) < 62;
+        const body = Math.hypot((x - cx) / 1.4, y - H * 1.05) < 190;
+        if (head) return [...hsl((hue + 180 + MOODS[mood] + 360) % 360, 0.6, 0.7), 255];
+        if (body) return [...hsl((hue + 180) % 360, 0.45, 0.58), 255];
+        return [0, 0, 0, 0];
     });
 }
 
@@ -192,6 +206,17 @@ async function main() {
         avatars[c.name] = await post('/api/characters/create', form, true);
         console.log('character', c.name, '->', avatars[c.name]);
     }
+
+    // Mirelle has expression sprites; everyone else shows card art on the stage.
+    const mirelle = characters.find((c) => c.name === 'Mirelle Vance');
+    for (const mood of Object.keys(MOODS)) {
+        const form = new FormData();
+        form.set('name', mirelle.name);
+        form.set('label', mood);
+        form.set('avatar', new Blob([sprite(mirelle.hue, mood)], { type: 'image/png' }), `${mood}.png`);
+        await post('/api/sprites/upload', form, true);
+    }
+    console.log('sprites', mirelle.name, '->', Object.keys(MOODS).join(', '));
 
     const saveChat = (name, file, chat) => post('/api/chats/save', { ch_name: name, file_name: file, chat, avatar_url: avatars[name], force: true });
     const setCurrent = (name, file) => post('/api/characters/merge-attributes', { avatar: avatars[name], chat: file });

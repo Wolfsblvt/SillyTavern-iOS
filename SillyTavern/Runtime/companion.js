@@ -141,7 +141,26 @@
             } : null,
             groupMembers: group?.members ?? [],
             attachments: pendingAttachments(),
+            expressions: currentExpressions(),
         };
+    }
+
+    // ---------- Expression sprites ----------
+
+    /**
+     * The sprite each character in the open chat shows, by name, as Character Expressions reports it.
+     * Kept per chat: the extension reports the new chat's sprites from its own CHAT_CHANGED listener,
+     * which may run before or after ours, so a reset on CHAT_CHANGED would race it.
+     */
+    let expressions = { chatId: null, byName: {} };
+
+    const currentExpressions = () => (expressions.chatId === (ctx().getCurrentChatId() ?? null) ? Object.values(expressions.byName) : []);
+
+    function onExpressionUpdated({ name, expression, imageSrc }) {
+        const chatId = ctx().getCurrentChatId() ?? null;
+        if (expressions.chatId !== chatId) expressions = { chatId, byName: {} };
+        if (imageSrc) expressions.byName[name] = { name, expression, imageSrc };
+        else delete expressions.byName[name];
     }
 
     // ---------- Attachments and sending ----------
@@ -213,6 +232,14 @@
         const rows = await postJSON('/api/characters/chats', { avatar_url: avatar, metadata: true });
         if (!Array.isArray(rows)) return [];
         return rows.map(chatRow).sort((a, b) => (b.lastDate ?? 0) - (a.lastDate ?? 0));
+    }
+
+    /** How many expression sprites a character has, and whether Character Expressions will show them. */
+    async function sprites({ name }) {
+        const response = await fetch(moduleUrl(`api/sprites/get?name=${encodeURIComponent(name)}`), { headers: ctx().getRequestHeaders() });
+        const rows = response.ok ? await response.json() : [];
+        const disabled = ctx().extensionSettings?.disabledExtensions ?? [];
+        return { count: Array.isArray(rows) ? rows.length : 0, enabled: !disabled.includes('expressions') };
     }
 
     async function groupChats({ id }) {
@@ -542,7 +569,7 @@
     // ---------- Calls from the app ----------
 
     const METHODS = {
-        snapshot, recentChats, characterChats, groupChats, quickReplies, commands, macros, aiConfig,
+        snapshot, recentChats, characterChats, groupChats, sprites, quickReplies, commands, macros, aiConfig,
         chatState: async () => chatState(),
         openChat, newChat,
         send, attachFiles,
@@ -593,6 +620,12 @@
         const c = ctx();
         const types = c.eventTypes;
         const pushChat = debounce(() => post('chat', chatState()), 40);
+        // The native stage shows the sprites, so the page's own sprite holder hides. Without EXPRESSION_UPDATED
+        // (an older SillyTavern) the stage keeps the card art and the page keeps its sprites.
+        if (types.EXPRESSION_UPDATED) {
+            document.body.classList.add('st-companion-stage-sprites');
+            c.eventSource.on(types.EXPRESSION_UPDATED, (event) => { onExpressionUpdated(event); pushChat(); });
+        }
         const pushRecent = debounce(() => post('recentChanged', {}), 400);
         const pushSnapshot = debounce(async () => post('snapshot', await snapshot()), 400);
         const pushAI = debounce(() => post('aiConfig', aiConfig()), 200);

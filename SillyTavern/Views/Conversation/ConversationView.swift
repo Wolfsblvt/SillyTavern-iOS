@@ -219,6 +219,8 @@ private struct ConversationHeader: View {
 // MARK: - Stage
 
 /// The character's art: a band above the chat on phones, a column beside it on wide layouts.
+/// A character with expression sprites stands on a quiet backdrop and follows the mood SillyTavern's
+/// Character Expressions picks for each reply, named on the plate; without sprites the stage shows the card art.
 struct StageView: View {
     enum Layout { case band, column }
     let subject: STSubject
@@ -229,19 +231,37 @@ struct StageView: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             art
-            LinearGradient(colors: [.clear, .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+            LinearGradient(colors: [.clear, sprite == nil ? .black.opacity(0.55) : palette.background], startPoint: .center, endPoint: .bottom)
                 .allowsHitTesting(false)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(runtime.name(of: subject)).font(palette.font(.section)).foregroundStyle(.white)
-                if let chat = runtime.chat.name {
-                    Text(chat).font(palette.font(.meta)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-                }
-            }
-            .padding(12)
+            plate
         }
         .clipped()
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Character stage, \(runtime.name(of: subject))")
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier("stage")
+    }
+
+    private var plate: some View {
+        let textColor: Color = sprite == nil ? .white : palette.text
+        return VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(runtime.name(of: subject)).font(palette.font(.section)).foregroundStyle(textColor)
+                if let expression = sprite?.expression, !expression.isEmpty {
+                    Text(expression)
+                        .font(palette.font(.meta).weight(.medium))
+                        .foregroundStyle(textColor)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(palette.fill))
+                        .contentTransition(.opacity)
+                }
+            }
+            if let chat = runtime.chat.name {
+                Text(chat).font(palette.font(.meta)).foregroundStyle(textColor.opacity(0.8)).lineLimit(1)
+            }
+        }
+        .padding(12)
+        .animation(.easeInOut(duration: 0.25), value: sprite?.expression)
     }
 
     @ViewBuilder private var art: some View {
@@ -256,15 +276,37 @@ struct StageView: View {
         }
     }
 
+    /// The one-to-one character's current sprite. Group members show theirs in their own slot.
+    private var sprite: STExpression? {
+        guard case .character(let avatar) = subject else { return nil }
+        return runtime.chat.expression(of: runtime.character(avatar)?.name)
+    }
+
+    private var accessibilityLabel: String {
+        let name = runtime.name(of: subject)
+        guard let expression = sprite?.expression, !expression.isEmpty else { return "Character stage, \(name)" }
+        return "Character stage, \(name), \(expression)"
+    }
+
     private var groupID: String? {
         if case .group(let id) = subject { return id }
         return nil
     }
 
-    private func image(_ avatar: String) -> some View {
-        ServerImage(url: runtime.images.characterArt(file: avatar), loader: runtime.images) { palette.fill }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .clipped()
+    @ViewBuilder private func image(_ avatar: String) -> some View {
+        if let sprite = runtime.chat.expression(of: runtime.character(avatar)?.name),
+           let url = runtime.images.url(forServerPath: sprite.imageSrc) {
+            // A sprite stands on a quiet backdrop rather than a card scene, as in the design.
+            ServerImage(url: url, loader: runtime.images, contentMode: .fit) { Color.clear }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.top, 8)
+                .background(LinearGradient(colors: [palette.surface, palette.background], startPoint: .top, endPoint: .bottom))
+                .clipped()
+        } else {
+            ServerImage(url: runtime.images.characterArt(file: avatar), loader: runtime.images) { palette.fill }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped()
+        }
     }
 }
 

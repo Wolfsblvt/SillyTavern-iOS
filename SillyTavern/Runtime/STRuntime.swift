@@ -320,6 +320,10 @@ final class STRuntime: NSObject {
         }
     }
 
+    func sprites(of character: STCharacter) async -> STSprites? {
+        try? await bridge.call("sprites", ["name": character.name], as: STSprites.self)
+    }
+
     // MARK: Lookups
 
     func character(_ avatar: String?) -> STCharacter? {

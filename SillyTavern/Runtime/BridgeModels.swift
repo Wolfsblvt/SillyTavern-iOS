@@ -103,6 +103,21 @@ struct STAttachment: Decodable, Equatable, Sendable {
     var size: Int
 }
 
+/// The expression sprite a character shows, as SillyTavern's Character Expressions chose it.
+/// `name` is the character's name, the key SillyTavern itself uses for expressions.
+struct STExpression: Decodable, Equatable, Sendable {
+    var name: String
+    var expression: String
+    /// A server path, such as /characters/Mirelle Vance/joy.png.
+    var imageSrc: String
+}
+
+/// A character's expression sprites on the server, and whether SillyTavern's Character Expressions is on to show them.
+struct STSprites: Decodable, Equatable, Sendable {
+    var count: Int
+    var enabled: Bool
+}
+
 /// A file picked in the app, on its way into SillyTavern's send form.
 struct PickedFile: Sendable {
     var name: String
@@ -122,8 +137,15 @@ struct STChatState: Decodable, Equatable, Sendable {
     var groupMembers: [String]
     /// Files waiting in SillyTavern's send form; they go out with the next message.
     var attachments: [STAttachment]
+    /// The expression sprite each character shows in this chat, for those that have one.
+    var expressions: [STExpression]
 
-    static let none = STChatState(chatId: nil, characterAvatar: nil, groupId: nil, name: nil, generating: false, messageCount: 0, last: nil, groupMembers: [], attachments: [])
+    static let none = STChatState(chatId: nil, characterAvatar: nil, groupId: nil, name: nil, generating: false, messageCount: 0, last: nil, groupMembers: [], attachments: [], expressions: [])
+
+    func expression(of name: String?) -> STExpression? {
+        guard let name else { return nil }
+        return expressions.first { $0.name == name }
+    }
 
     var subject: STSubject? {
         if let groupId { return .group(groupId) }

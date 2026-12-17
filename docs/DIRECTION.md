@@ -25,16 +25,15 @@ Deliver a real, installable iPhone/iPad companion that connects to an existing s
 
 Wolf ratified the interactive [design mockup](design/README.md) on 2026-12-17. The first native tranche, steps 1 to 4 above, is implemented as a SwiftUI app with its Xcode project, unit tests and a macOS build route ([Development](DEVELOPMENT.md)). Its page adapter is exercised live against a test SillyTavern. Simulator evidence comes from the macOS runner. It targets iOS 18 and later ([D18](DECISIONS.md)).
 
-The composer attaches photos and files, and group chats choose who answers next. Both go through SillyTavern's own send path.
+The composer attaches photos and files, and group chats choose who answers next. Both go through SillyTavern's own send path. A character with expression sprites stands on the stage with the sprite SillyTavern's Character Expressions picks, and the plate names the expression.
 
-Five small core changes the app needs went to SillyTavern as separate pull requests. Three were merged into `staging` on 2026-12-17; programmatic attachments ([#6408](https://github.com/SillyTavern/SillyTavern/pull/6408)) and the group speaker option ([#6409](https://github.com/SillyTavern/SillyTavern/pull/6409)) are open. The app's minimum SillyTavern version is the first release that contains all five. The licence is AGPL-3.0 ([D15](DECISIONS.md)), and the source has been public since 2026-12-17 ([D05](DECISIONS.md)). The bundle identifier is provisional.
+Six small core changes the app needs went to SillyTavern as separate pull requests. Three were merged into `staging` on 2026-12-17; programmatic attachments ([#6408](https://github.com/SillyTavern/SillyTavern/pull/6408)), the group speaker option ([#6409](https://github.com/SillyTavern/SillyTavern/pull/6409)) and the expression event ([#6410](https://github.com/SillyTavern/SillyTavern/pull/6410)) are open. The app's minimum SillyTavern version is the first release that contains all six. The licence is AGPL-3.0 ([D15](DECISIONS.md)), and the source has been public since 2026-12-17 ([D05](DECISIONS.md)). The bundle identifier is provisional.
 
 Still open:
 
 - Step 5: reconnect, process recovery, long histories and extension-rich fixtures on simulators.
 - Physical devices, signing and TestFlight, through the Wolf Ops first-party lane, which has admitted the app.
 - Generating images from the composer.
-- Expression sprites on the stage.
 - Notifications.
 - Supporter cosmetics.
 - Branding.

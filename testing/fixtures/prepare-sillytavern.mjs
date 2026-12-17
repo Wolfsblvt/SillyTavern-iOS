@@ -25,5 +25,10 @@ settings.oai_settings = {
     custom_model: 'mock-storyteller-1',
     stream_openai: true,
 };
+// There is no classifier in the test instance, so Character Expressions shows the fallback expression.
+settings.extension_settings = {
+    ...settings.extension_settings,
+    expressions: { ...settings.extension_settings?.expressions, fallback_expression: 'joy' },
+};
 writeFileSync(file, JSON.stringify(settings, null, 4));
-console.log(`Prepared ${file}: no first-run prompt, Chat Completion on ${mockUrl}`);
+console.log(`Prepared ${file}: no first-run prompt, Chat Completion on ${mockUrl}, fallback expression joy`);
