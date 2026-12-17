@@ -11,9 +11,11 @@ final class AppModel {
     /// Navigation belongs to one server's session; it starts fresh when the server changes.
     private(set) var navigator = Navigator()
 
-    init(servers: ServerStore = ServerStore(), settings: AppSettings = AppSettings()) {
+    init(servers: ServerStore? = nil, settings: AppSettings? = nil) {
+        // Built here rather than as default arguments, which run outside the main actor.
+        let servers = servers ?? ServerStore()
         self.servers = servers
-        self.settings = settings
+        self.settings = settings ?? AppSettings()
         if let active = servers.active {
             start(active)
         } else if let address = UserDefaults.standard.string(forKey: Self.serverURLArgument),
