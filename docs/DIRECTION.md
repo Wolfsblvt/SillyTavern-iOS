@@ -31,7 +31,7 @@ Six small core changes the app needs went to SillyTavern as separate pull reques
 
 Still open:
 
-- Step 5: reconnect, process recovery, long histories and extension-rich fixtures on simulators.
+- Step 5: reconnect and process recovery are built ([Architecture](ARCHITECTURE.md)) and their page side was exercised live against a test SillyTavern, including a server restart under an open chat. Still open: simulator evidence for them, long histories on simulators, and extension-rich fixtures.
 - Physical devices, signing and TestFlight, through the Wolf Ops first-party lane, which has admitted the app.
 - Generating images from the composer.
 - Notifications.
