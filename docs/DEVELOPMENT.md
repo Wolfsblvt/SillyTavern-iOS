@@ -11,15 +11,15 @@ This guide is the development entry point for the app. It explains how the code 
 
 ## Build and test
 
-The one root command builds the app without signing and runs its tests on the newest available iPhone simulator. It then installs and launches the built app and takes a screenshot of its first screen:
+The one root command builds the app without signing and runs its unit and UI tests on the newest available iPhone and iPad simulators, side by side:
 
 ```sh
 ./scripts/ci-ios.sh
 ```
 
-Results land in `artifacts/test/`: the `.xcresult` bundle, the build log and `launch.png`. Set `ST_SERVER_URL=http://…` and the launched app connects to that SillyTavern before the screenshot.
+Results land in `artifacts/test/`: the `.xcresult` bundle, the build log and the UI tests' screenshots in `screenshots/`. With `ST_SERVER_URL` set to a test SillyTavern, the UI tests run the connected journey on both devices: the server's chats, a conversation, a sent message and its streamed reply in SillyTavern's transcript, then full SillyTavern and back on the same page. Without it they check only the connect screen. To get that SillyTavern on a Mac, run `./testing/fixtures/serve-sillytavern.sh` first: it clones SillyTavern with the [core changes the app needs](#minimum-sillytavern) into a temporary folder, prepares it with `prepare-sillytavern.mjs`, starts it on port 8011 with the mock model and seeds the synthetic content.
 
-Without a Mac, dispatch the same script on GitHub's macOS runner and wait for it:
+Without a Mac, dispatch the workflow on GitHub's macOS runner, which does both, and wait for it:
 
 ```powershell
 gh workflow run ios.yml --ref <branch>
@@ -44,7 +44,8 @@ A development launch argument connects the app at startup when no server is save
 | `SillyTavern/Views` | Connect, home and library, profile, conversation, full SillyTavern and settings |
 | `SillyTavern/Fonts` | Noto Sans, the font SillyTavern uses, under the SIL Open Font License |
 | `SillyTavernTests` | Swift Testing unit tests |
-| `testing/fixtures` | Synthetic SillyTavern content and a mock model for live testing |
+| `SillyTavernUITests` | The XCTest UI journey on a simulator |
+| `testing/fixtures` | Synthetic SillyTavern content, a mock model, and the scripts that prepare and start a disposable SillyTavern |
 | `scripts` | The build script and the font conversion |
 
 Xcode uses synchronized folders, so a new file under `SillyTavern/` or `SillyTavernTests/` joins its target without a project edit. Resources are copied flat into the app bundle. Every text file is LF ([.gitattributes](../.gitattributes)). The Xcode project and the scheme are checked in; `xcuserdata` is not.
@@ -53,9 +54,12 @@ Xcode uses synchronized folders, so a new file under `SillyTavern/` or `SillyTav
 
 Use a disposable SillyTavern instance with synthetic content, never a real one with personal chats.
 
-1. Start a SillyTavern checkout that contains the core changes the app needs (see [minimum SillyTavern](#minimum-sillytavern)), for example `node server.js --port 8011 --listen false --browserLaunchEnabled false`.
-2. Seed it with invented characters, groups, chats, swipes and rich content: `ST_BASE=http://127.0.0.1:8011 node testing/fixtures/seed.mjs`.
-3. For generation without a provider or key, start the mock model with `node testing/fixtures/mock-llm.mjs`. It serves an OpenAI-compatible endpoint at `http://127.0.0.1:8124/v1`. In SillyTavern, choose Chat Completion, the Custom source, that URL and the model `mock-storyteller-1`.
+On macOS or Linux, `./testing/fixtures/serve-sillytavern.sh` does all of this in one step. By hand, on any host:
+
+1. Take a fresh SillyTavern checkout that contains the core changes the app needs (see [minimum SillyTavern](#minimum-sillytavern)). Before its first start, `node testing/fixtures/prepare-sillytavern.mjs <checkout>` skips the first-run persona prompt and points Chat Completion at the mock model.
+2. Start it, for example `node server.js --port 8011 --listen false --browserLaunchEnabled false`.
+3. Seed it with invented characters, groups, chats, swipes and rich content: `ST_BASE=http://127.0.0.1:8011 node testing/fixtures/seed.mjs`.
+4. For generation without a provider or key, start the mock model with `node testing/fixtures/mock-llm.mjs`. It serves an OpenAI-compatible endpoint at `http://127.0.0.1:8124/v1` with the model `mock-storyteller-1`. Without the prepare step, choose Chat Completion, the Custom source, that URL and that model in SillyTavern.
 
 The page adapter can be exercised in any browser against that instance, without the app. Serve `companion.js` and `companion.css` from the instance, evaluate the script in the page, and stub `webkit.messageHandlers.stCompanion` to collect the events. Then call `window.STCompanion.call(method, args)`. Every call resolves to a JSON string `{ ok, value }` or `{ ok: false, error }`.
 
@@ -67,7 +71,7 @@ The adapter checks for the core APIs it relies on. When they are missing, the ap
 - the `THEME_UPDATED` event ([SillyTavern#6395](https://github.com/SillyTavern/SillyTavern/pull/6395))
 - the `BACKGROUND_CHANGED` event ([SillyTavern#6396](https://github.com/SillyTavern/SillyTavern/pull/6396))
 
-All three are open upstream. Until a SillyTavern release contains them, testing uses a local checkout of `staging` with those branches merged. The minimum supported version is the first release that ships all three ([D16](DECISIONS.md)).
+All three are open upstream. Until a SillyTavern release contains them, testing uses SillyTavern with those branches merged, which is what `serve-sillytavern.sh` builds by default. The minimum supported version is the first release that ships all three ([D16](DECISIONS.md)).
 
 ## Fonts
 

@@ -142,6 +142,8 @@ struct STQuickReply: Decodable, Identifiable, Hashable, Sendable {
     var pinned: Bool
     /// A reply whose context menu opens further sets, shown as a drill-in list.
     var children: [STQuickReplySet]?
+    /// Reply ids are only unique within their set.
+    var key: String { "\(setName)#\(id)" }
 }
 
 struct STCommand: Decodable, Identifiable, Hashable, Sendable {

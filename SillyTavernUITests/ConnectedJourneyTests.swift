@@ -1,0 +1,97 @@
+import XCTest
+
+/// The app on a real SillyTavern: the server's chats, a conversation, a sent message and its streamed
+/// reply in SillyTavern's own transcript, then full SillyTavern and back to the same page.
+///
+/// The connected journey needs a disposable SillyTavern with the synthetic fixtures
+/// (testing/fixtures/serve-sillytavern.sh); scripts/ci-ios.sh passes its address as ST_SERVER_URL.
+/// Without one, only the connect screen is checked. Screenshots are kept in the result bundle.
+final class ConnectedJourneyTests: XCTestCase {
+    private var serverURL: String? {
+        ProcessInfo.processInfo.environment["ST_SERVER_URL"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    @MainActor
+    func testConnectScreenWithoutAServer() throws {
+        try XCTSkipIf(serverURL != nil, "A test SillyTavern is set; the connected journey covers launch.")
+        let app = XCUIApplication()
+        app.launch()
+
+        XCTAssertTrue(app.textFields["server-address"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["connect"].exists)
+        keepScreenshot(app, "Connect")
+    }
+
+    @MainActor
+    func testConnectedJourney() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        // Phone and iPad run at the same time against one server, so each talks to its own character.
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let character = pad ? "Juniper" : "Tomo"
+        let message = pad ? "Status report, please." : "are you still awake?"
+        let replyHints = pad ? ["Course corrected"] : ["bakery", "hear me out", "7pm", "funniest"]
+
+        // The home: the server's chats.
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 120), "The chats of the test SillyTavern did not appear.")
+        keepScreenshot(app, "Chats")
+        row.tap()
+
+        // The conversation: the native composer over SillyTavern's transcript.
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+        composer.tap()
+        composer.typeText(message)
+        app.buttons["send"].tap()
+
+        XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 30), "The sent message did not reach the transcript.")
+        XCTAssertTrue(webText(app, replyHints).waitForExistence(timeout: 60), "No reply streamed into the transcript.")
+        waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
+        keepScreenshot(app, "Conversation")
+
+        // Full SillyTavern shows the same page, then hands it back.
+        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        let original = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "This chat, original interface")).firstMatch
+        XCTAssertTrue(original.waitForExistence(timeout: 10))
+        original.tap()
+        let back = app.buttons["back-to-app"]
+        XCTAssertTrue(back.waitForExistence(timeout: 20))
+        XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 10), "Full SillyTavern does not show the same chat.")
+        keepScreenshot(app, "Full SillyTavern")
+
+        back.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 20))
+        XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 10), "The transcript was lost on the way back.")
+        keepScreenshot(app, "Back in the app")
+    }
+
+    /// Text inside the SillyTavern page containing any of the given snippets.
+    @MainActor
+    private func webText(_ app: XCUIApplication, _ snippets: [String]) -> XCUIElement {
+        let any = NSCompoundPredicate(orPredicateWithSubpredicates: snippets.map {
+            NSPredicate(format: "label CONTAINS[c] %@", $0)
+        })
+        return app.webViews.descendants(matching: .staticText).matching(any).firstMatch
+    }
+
+    @MainActor
+    private func waitUntil(_ element: XCUIElement, _ condition: String, timeout: TimeInterval) {
+        let met = expectation(for: NSPredicate(format: condition), evaluatedWith: element)
+        wait(for: [met], timeout: timeout)
+    }
+
+    @MainActor
+    private func keepScreenshot(_ app: XCUIApplication, _ name: String) {
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "\(device) · \(name)"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}

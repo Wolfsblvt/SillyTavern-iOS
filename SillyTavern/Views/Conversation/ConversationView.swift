@@ -309,7 +309,7 @@ private struct Dock: View {
                     if runtime.chat.groupId != nil {
                         chip(label: "Who answers", systemImage: "person.2") { sheet = .speaker }
                     }
-                    ForEach(pinned) { reply in
+                    ForEach(pinned, id: \.key) { reply in
                         chip(label: reply.label, systemImage: nil) {
                             Task { await runtime.runQuickReply(reply) }
                         }

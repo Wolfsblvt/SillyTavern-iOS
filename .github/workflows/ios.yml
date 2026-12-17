@@ -24,8 +24,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build and test on a simulator
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Start a disposable SillyTavern with the synthetic fixtures
+        run: ./testing/fixtures/serve-sillytavern.sh
+
+      - name: Build and test on an iPhone and an iPad simulator
         run: ./scripts/ci-ios.sh
+        env:
+          ST_SERVER_URL: http://127.0.0.1:8011
 
       - name: Keep the test results and screenshots
         if: always()
