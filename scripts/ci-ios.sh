@@ -21,9 +21,13 @@ xcodebuild -version
 # iOS runtime that has one. A device family can ship in a runtime of its own.
 newest() {
     xcrun simctl list devices available --json | python3 -c '
-import json, sys
+import itertools, json, sys
 data = json.load(sys.stdin)["devices"]
-runtimes = sorted((r for r in data if "iOS" in r), key=lambda r: [int(p) for p in r.rsplit("iOS-", 1)[-1].split("-")])
+# "...SimRuntime.iOS-27-1", or with a device suffix for a runtime of its own: "...iOS-27-1-iPhone19-1".
+def version(runtime):
+    parts = runtime.rsplit("iOS-", 1)[-1].split("-")
+    return [int(p) for p in itertools.takewhile(str.isdigit, parts)]
+runtimes = sorted((r for r in data if "iOS" in r), key=version)
 for prefix in sys.argv[1:]:
     for runtime in reversed(runtimes):
         devices = [d for d in data[runtime] if d["name"].startswith(prefix)]
