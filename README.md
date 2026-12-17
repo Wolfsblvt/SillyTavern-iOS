@@ -21,4 +21,4 @@ You will need an existing SillyTavern instance for the app's intended use. [Sill
 
 ## License and availability
 
-This private repository is not yet offered under a public or general license. Its contents may be used, copied, modified, disclosed, or distributed only within permission explicitly granted by the copyright holder. Public open-source licensing and the free build path must be established before public release. The project's intended association and naming are subject to truthful release metadata.
+SillyTavern for iOS is licensed under the [GNU Affero General Public License v3.0](LICENSE), the same licence as SillyTavern. The repository stays private until the first buildable baseline is ready, and then becomes public with a free build path. The project's intended association and naming are subject to truthful release metadata.
