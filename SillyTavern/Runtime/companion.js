@@ -11,7 +11,8 @@
     const PIN_KEY = 'companion.pinnedQuickReplies';
     /** SillyTavern APIs the app relies on; older servers lack them and get a clear message instead. */
     const REQUIRED = {
-        context: ['sendChatInput', 'isGenerating', 'swipe', 'executeSlashCommandsWithOptions', 'getPresetManager', 'macros'],
+        context: ['sendChatInput', 'isGenerating', 'swipe', 'executeSlashCommandsWithOptions', 'getPresetManager', 'macros',
+            'attachFiles', 'getPendingFileAttachments', 'clearPendingFileAttachments'],
         events: ['THEME_UPDATED', 'BACKGROUND_CHANGED', 'APP_READY'],
     };
 
@@ -139,7 +140,31 @@
                 isGreeting: lastIndex === 0 && !last.is_user,
             } : null,
             groupMembers: group?.members ?? [],
+            attachments: pendingAttachments(),
         };
+    }
+
+    // ---------- Attachments and sending ----------
+
+    const pendingAttachments = () => ctx().getPendingFileAttachments().map((file) => ({ name: file.name, size: file.size }));
+
+    /** Files picked in the app arrive as base64 and join SillyTavern's own send form, like a paste or drop. */
+    async function attachFiles({ files }) {
+        const list = (files ?? []).map(({ name, type, base64 }) => {
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            return new File([bytes], name, { type: type || 'application/octet-stream' });
+        });
+        await ctx().attachFiles(list);
+        return pendingAttachments();
+    }
+
+    /** Sends like SillyTavern's send button. In a group, `speaker` (an avatar) answers instead of the reply order. */
+    async function send({ text, speaker }) {
+        const c = ctx();
+        const index = speaker && c.groupId ? c.characters.findIndex((ch) => ch.avatar === speaker) : -1;
+        await c.sendChatInput(text, index >= 0 ? { forceChId: index } : {});
     }
 
     async function postJSON(path, body) {
@@ -391,13 +416,6 @@
         await setUserAvatar(avatar, { toastPersonaNameChange: false });
     }
 
-    async function triggerMember({ avatar }) {
-        const c = ctx();
-        const member = c.characters.find((ch) => ch.avatar === avatar);
-        if (!member) throw new Error('That member is no longer on the server.');
-        await slash(`/trigger ${quote(member.name)}`);
-    }
-
     async function setConnectionProfile({ id }) {
         const profile = (ctx().extensionSettings.connectionManager?.profiles ?? []).find((p) => p.id === id);
         if (!profile) throw new Error('That connection profile no longer exists.');
@@ -527,13 +545,14 @@
         snapshot, recentChats, characterChats, groupChats, quickReplies, commands, macros, aiConfig,
         chatState: async () => chatState(),
         openChat, newChat,
-        send: ({ text }) => ctx().sendChatInput(text),
+        send, attachFiles,
+        clearAttachments: () => { ctx().clearPendingFileAttachments(); return pendingAttachments(); },
         stop: () => ctx().stopGeneration(),
         swipe: ({ direction }) => (direction === 'left' ? ctx().swipe.left(null) : ctx().swipe.right(null)),
         newSwipe, setPendingDelete, setInsets,
         runQuickReply: ({ set, id }) => window.quickReplyApi.executeQuickReply(set, Number(id)),
         setQuickReplyPinned,
-        messageAction, editMessage, setFavourite, setPersona, triggerMember,
+        messageAction, editMessage, setFavourite, setPersona,
         setConnectionProfile, setPreset,
         setReasoningEffort: ({ value }) => setControl('#openai_reasoning_effort', value),
         setTemperature: ({ value }) => setControl(ctx().mainApi === 'openai' ? '#temp_openai' : '#temp_textgenerationwebui', value),

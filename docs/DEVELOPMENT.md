@@ -17,7 +17,7 @@ The one root command builds the app without signing and runs its unit and UI tes
 ./scripts/ci-ios.sh
 ```
 
-Results land in `artifacts/test/`: the `.xcresult` bundle, the build log and the UI tests' screenshots in `screenshots/`. With `ST_SERVER_URL` set to a test SillyTavern, the UI tests run the connected journey on both devices: the server's chats, a conversation, a sent message and its streamed reply in SillyTavern's transcript, then full SillyTavern and back on the same page. Without it they check only the connect screen. To get that SillyTavern on a Mac, run `./testing/fixtures/serve-sillytavern.sh` first: it clones SillyTavern with the [core changes the app needs](#minimum-sillytavern) into a temporary folder, prepares it with `prepare-sillytavern.mjs`, starts it on port 8011 with the mock model and seeds the synthetic content.
+Results land in `artifacts/test/`: the `.xcresult` bundle, the build log and the UI tests' screenshots in `screenshots/`. With `ST_SERVER_URL` set to a test SillyTavern, the UI tests run the connected journey on each device in turn: the server's chats, a conversation, a sent message and its streamed reply in SillyTavern's transcript, then full SillyTavern and back on the same page, and a group chat where Who answers next picks a member. Without it they check only the connect screen. To get that SillyTavern on a Mac, run `./testing/fixtures/serve-sillytavern.sh` first: it clones SillyTavern with the [core changes the app needs](#minimum-sillytavern) into a temporary folder, prepares it with `prepare-sillytavern.mjs`, starts it on port 8011 with the mock model and seeds the synthetic content.
 
 Without a Mac, the [`ios.yml`](../.github/workflows/ios.yml) workflow does both on GitHub's macOS runners for every pull request and every push to `main`. Changes only to `docs/` or Markdown files don't start it. To run it on a branch without a pull request:
 
@@ -76,8 +76,10 @@ The adapter checks for the core APIs it relies on. When they are missing, the ap
 - `getContext().sendChatInput` and `getContext().isGenerating` ([SillyTavern#6394](https://github.com/SillyTavern/SillyTavern/pull/6394))
 - the `THEME_UPDATED` event ([SillyTavern#6395](https://github.com/SillyTavern/SillyTavern/pull/6395))
 - the `BACKGROUND_CHANGED` event ([SillyTavern#6396](https://github.com/SillyTavern/SillyTavern/pull/6396))
+- `getContext().attachFiles`, `getPendingFileAttachments` and `clearPendingFileAttachments` for the composer's attachments ([SillyTavern#6408](https://github.com/SillyTavern/SillyTavern/pull/6408))
+- the `forceChId` option of `sendChatInput`, for Who answers next in group chats ([SillyTavern#6409](https://github.com/SillyTavern/SillyTavern/pull/6409)). The adapter can't detect it; an older SillyTavern ignores the choice and uses the group's reply order.
 
-All three were merged into SillyTavern's `staging` on 2026-12-17 and are not in a release yet. Until one ships them, testing uses `staging`, which is what `serve-sillytavern.sh` clones by default. The minimum supported version is the first release that ships all three ([D16](DECISIONS.md)).
+The first three were merged into SillyTavern's `staging` on 2026-12-17; #6408 and #6409 are open. None is in a release yet. Until they are merged, the workflow tests `staging` with both pull requests merged in, through `serve-sillytavern.sh`'s `ST_BRANCHES` (`staging pull/6408/head pull/6409/head`); after they merge, `staging` alone is enough. The minimum supported version is the first release that ships all five ([D16](DECISIONS.md)).
 
 ## Fonts
 

@@ -74,6 +74,9 @@ final class STRuntime: NSObject {
     private(set) var pendingDelete: PendingDelete?
     /// The character or group the app last asked SillyTavern to open, before its chat event arrives.
     private(set) var requestedSubject: STSubject?
+    /// In a group, the member (by avatar) who answers the user's next messages; nil leaves it to the
+    /// group's reply order. It holds until changed or another chat opens.
+    var nextSpeaker: String?
     var basicAuthRequest: BasicAuthRequest?
     var messageMenu: STMessageMenuRequest?
     /// A short message for a failed action, shown as a transient banner.
@@ -240,7 +243,10 @@ final class STRuntime: NSObject {
             if let envelope = try? decoder.decode(STBridgeEnvelope<STChatState>.self, from: data) {
                 let changedChat = envelope.payload.chatId != chat.chatId
                 chat = envelope.payload
-                if changedChat { Task { await refreshQuickReplies() } }
+                if changedChat {
+                    nextSpeaker = nil
+                    Task { await refreshQuickReplies() }
+                }
             }
         case "recentChanged":
             Task { await refreshRecentChats() }
@@ -379,7 +385,31 @@ final class STRuntime: NSObject {
         await perform("newChat", args)
     }
 
-    func send(_ text: String) async { await perform("send", ["text": text]) }
+    func send(_ text: String) async {
+        var args: [String: Any] = ["text": text]
+        if chat.groupId != nil, let nextSpeaker, chat.groupMembers.contains(nextSpeaker) { args["speaker"] = nextSpeaker }
+        await perform("send", args)
+    }
+
+    /// Puts picked files into SillyTavern's send form, where they wait for the next message.
+    func attach(_ files: [PickedFile]) async {
+        guard !files.isEmpty else { return }
+        let entries = files.map { ["name": $0.name, "type": $0.type, "base64": $0.data.base64EncodedString()] }
+        do {
+            chat.attachments = try await bridge.call("attachFiles", ["files": entries], as: [STAttachment].self)
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    func clearAttachments() async {
+        do {
+            chat.attachments = try await bridge.call("clearAttachments", as: [STAttachment].self)
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
     func stop() async { await perform("stop") }
     func swipe(_ direction: SwipeDirection) async { await perform("swipe", ["direction": direction.rawValue]) }
     /// A new reply for the last message. There is no Regenerate or Continue; this replaces both.
@@ -440,12 +470,6 @@ final class STRuntime: NSObject {
     func setPersona(_ avatar: String) async {
         await perform("setPersona", ["avatar": avatar])
         await refreshSnapshot()
-    }
-
-    func triggerGroupMember(_ avatar: String?) async {
-        if let avatar {
-            await perform("triggerMember", ["avatar": avatar])
-        }
     }
 
     func setConnectionProfile(_ id: String) async {

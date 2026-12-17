@@ -1,5 +1,7 @@
+import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// The conversation's sheets: chats, AI configuration, the Quick Reply tray, Add and open, Who answers next.
 struct ConversationSheetView: View {
@@ -289,8 +291,22 @@ private struct QuickReplyList: View {
 // MARK: - Add and open
 
 private struct ToolsSheet: View {
+    @Environment(STRuntime.self) private var runtime
+    @Environment(\.closeSheet) private var closeSheet
+    @State private var choosingPhotos = false
+    @State private var choosingFiles = false
+    @State private var photos: [PhotosPickerItem] = []
+
     var body: some View {
         PaletteSheet(title: "Add and open") {
+            RowGroup {
+                RowButton(title: "Attach a photo", subtitle: "Goes with your next message", systemImage: "photo") {
+                    choosingPhotos = true
+                }
+                RowButton(title: "Attach a file", subtitle: "Text, documents and images", systemImage: "paperclip") {
+                    choosingFiles = true
+                }
+            }
             RowGroup(title: "Open in full SillyTavern") {
                 SillyTavernRow(title: "World Info", systemImage: "book", panel: "World Info")
                 SillyTavernRow(title: "Author’s Note", systemImage: "note.text", panel: "Author’s Note")
@@ -298,6 +314,52 @@ private struct ToolsSheet: View {
                 SillyTavernRow(title: "This chat, original interface", systemImage: "globe", panel: nil)
             }
         }
+        .photosPicker(isPresented: $choosingPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
+        .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            attach { urls.compactMap(PickedFile.init(contentsOf:)) }
+        }
+        .onChange(of: photos) { _, items in
+            guard !items.isEmpty else { return }
+            photos = []
+            attach { await PickedFile.photos(items) }
+        }
+    }
+
+    /// Closes the sheet and hands the picked files to SillyTavern's send form.
+    private func attach(_ pick: @escaping @MainActor () async -> [PickedFile]) {
+        closeSheet?()
+        Task {
+            let files = await pick()
+            if files.isEmpty {
+                runtime.notice = "Those files couldn’t be read."
+            } else {
+                await runtime.attach(files)
+            }
+        }
+    }
+}
+
+extension PickedFile {
+    /// Reads a file the user picked in Files, which is only reachable inside its security scope.
+    init?(contentsOf url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        self.init(name: url.lastPathComponent, type: type, data: data)
+    }
+
+    /// Photos as JPEG, which every SillyTavern browser and captioning backend reads; HEIC is not.
+    static func photos(_ items: [PhotosPickerItem]) async -> [PickedFile] {
+        var files: [PickedFile] = []
+        for (number, item) in items.enumerated() {
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9) else { continue }
+            let name = items.count == 1 ? "Photo.jpg" : "Photo \(number + 1).jpg"
+            files.append(PickedFile(name: name, type: "image/jpeg", data: jpeg))
+        }
+        return files
     }
 }
 
@@ -310,12 +372,13 @@ private struct SpeakerSheet: View {
     var body: some View {
         PaletteSheet(title: "Who answers next") {
             RowGroup {
-                ChoiceRow(title: "Automatic", subtitle: "SillyTavern’s group reply order decides", selected: true) {
+                ChoiceRow(title: "Automatic", subtitle: "SillyTavern’s group reply order decides", selected: runtime.nextSpeaker == nil) {
+                    runtime.nextSpeaker = nil
                     sheet = nil
                 }
                 ForEach(runtime.chat.groupMembers, id: \.self) { member in
-                    ChoiceRow(title: runtime.character(member)?.name ?? member, subtitle: "Replies now", selected: false) {
-                        Task { await runtime.triggerGroupMember(member) }
+                    ChoiceRow(title: runtime.character(member)?.name ?? member, subtitle: "Answers your messages", selected: runtime.nextSpeaker == member) {
+                        runtime.nextSpeaker = member
                         sheet = nil
                     } leading: {
                         AvatarView(url: runtime.images.avatarThumbnail(file: member), loader: runtime.images, name: runtime.character(member)?.name ?? member, width: 32)

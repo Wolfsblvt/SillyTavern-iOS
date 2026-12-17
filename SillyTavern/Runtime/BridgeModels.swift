@@ -97,6 +97,19 @@ struct STChatFile: Decodable, Identifiable, Hashable, Sendable {
     var id: String { fileName }
 }
 
+/// A file in SillyTavern's send form.
+struct STAttachment: Decodable, Equatable, Sendable {
+    var name: String
+    var size: Int
+}
+
+/// A file picked in the app, on its way into SillyTavern's send form.
+struct PickedFile: Sendable {
+    var name: String
+    var type: String
+    var data: Data
+}
+
 /// What the conversation chrome needs to know about the open chat.
 struct STChatState: Decodable, Equatable, Sendable {
     var chatId: String?
@@ -107,8 +120,10 @@ struct STChatState: Decodable, Equatable, Sendable {
     var messageCount: Int
     var last: STLastMessage?
     var groupMembers: [String]
+    /// Files waiting in SillyTavern's send form; they go out with the next message.
+    var attachments: [STAttachment]
 
-    static let none = STChatState(chatId: nil, characterAvatar: nil, groupId: nil, name: nil, generating: false, messageCount: 0, last: nil, groupMembers: [])
+    static let none = STChatState(chatId: nil, characterAvatar: nil, groupId: nil, name: nil, generating: false, messageCount: 0, last: nil, groupMembers: [], attachments: [])
 
     var subject: STSubject? {
         if let groupId { return .group(groupId) }

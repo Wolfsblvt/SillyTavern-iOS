@@ -285,6 +285,7 @@ private struct Dock: View {
             Suggestions(text: $text, selection: $selection)
             actionRow
             if fieldFocused { KeyRow(text: $text, selection: $selection) }
+            if !runtime.chat.attachments.isEmpty { AttachmentStrip(attachments: runtime.chat.attachments) }
             composer
         }
         .padding(.horizontal, 10)
@@ -294,6 +295,7 @@ private struct Dock: View {
         .frame(maxWidth: .infinity)
         .onChange(of: fieldFocused) { _, value in focused = value }
         .animation(.snappy(duration: 0.22), value: fieldFocused)
+        .animation(.snappy(duration: 0.22), value: runtime.chat.attachments)
     }
 
     // MARK: Swipe bar and Quick Replies
@@ -307,7 +309,8 @@ private struct Dock: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     if runtime.chat.groupId != nil {
-                        chip(label: "Who answers", systemImage: "person.2") { sheet = .speaker }
+                        chip(label: speakerLabel, systemImage: "person.2") { sheet = .speaker }
+                            .accessibilityLabel("Who answers next: \(speakerLabel)")
                     }
                     ForEach(pinned, id: \.key) { reply in
                         chip(label: reply.label, systemImage: nil) {
@@ -328,6 +331,12 @@ private struct Dock: View {
             .accessibilityLabel("All Quick Replies")
         }
         .frame(minHeight: 44)
+    }
+
+    private var speakerLabel: String {
+        guard let speaker = runtime.nextSpeaker, runtime.chat.groupMembers.contains(speaker) else { return "Auto" }
+        let name = runtime.character(speaker)?.name ?? speaker
+        return name.split(separator: " ").first.map(String.init) ?? name
     }
 
     private var pinned: [STQuickReply] {
@@ -401,6 +410,57 @@ private struct Dock: View {
         text = ""
         selection = nil
         Task { await runtime.send(message) }
+    }
+}
+
+/// The files waiting in SillyTavern's send form. They go out with the next message; Remove clears
+/// them all, as SillyTavern's own form does.
+private struct AttachmentStrip: View {
+    let attachments: [STAttachment]
+    @Environment(STRuntime.self) private var runtime
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "paperclip")
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(palette.secondary)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(palette.font(.meta).weight(.semibold))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(size)
+                    .font(palette.font(.meta))
+                    .foregroundStyle(palette.secondary)
+            }
+            Spacer(minLength: 0)
+            Button {
+                Task { await runtime.clearAttachments() }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 18))
+                    .foregroundStyle(palette.tertiary)
+                    .frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(attachments.count == 1 ? "Remove the attachment" : "Remove the attachments")
+        }
+        .padding(.leading, 12)
+        .frame(minHeight: 44)
+        .background(RoundedRectangle(cornerRadius: palette.buttonRadius, style: .continuous).fill(palette.fill))
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("attachments")
+    }
+
+    private var title: String {
+        attachments.count == 1 ? attachments[0].name : "\(attachments.count) files"
+    }
+
+    private var size: String {
+        let bytes = Int64(attachments.reduce(0) { $0 + $1.size })
+        return "Goes with your next message · " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
 

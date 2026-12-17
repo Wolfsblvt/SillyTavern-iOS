@@ -7,9 +7,10 @@
 #
 #   ST_DIR       where to clone SillyTavern (default: $RUNNER_TEMP/sillytavern or a temp dir)
 #   ST_REPO      the SillyTavern repository to clone (default: upstream SillyTavern)
-#   ST_BRANCHES  the branch to test, then any branches merged into it, such as an unmerged core change
-#                the app is about to rely on. Default: "staging", which has the core changes the app
-#                needs until a release does (docs/DEVELOPMENT.md, Minimum SillyTavern).
+#   ST_BRANCHES  the branch to test, then any branches or pull request heads (pull/<number>/head) merged
+#                into it, such as an unmerged core change the app is about to rely on. Default:
+#                "staging", which has the core changes the app needs until a release does
+#                (docs/DEVELOPMENT.md, Minimum SillyTavern). A merged pull request's head merges cleanly.
 #   ST_PORT      SillyTavern's port (default 8011); the mock model listens on 8124
 set -euo pipefail
 
@@ -33,7 +34,11 @@ read -r -a BRANCHES <<< "$ST_BRANCHES"
 git checkout --quiet -B app-test "origin/${BRANCHES[0]}"
 if [ "${#BRANCHES[@]}" -gt 1 ]; then
     MERGE=()
-    for branch in "${BRANCHES[@]:1}"; do MERGE+=("origin/$branch"); done
+    for branch in "${BRANCHES[@]:1}"; do
+        # A pull request's head, such as pull/6408/head, isn't fetched with the branches.
+        if [[ "$branch" == pull/* ]]; then git fetch --quiet origin "+refs/$branch:refs/remotes/origin/$branch"; fi
+        MERGE+=("origin/$branch")
+    done
     git -c user.name="App tests" -c user.email="app-tests@localhost" merge --quiet --no-edit "${MERGE[@]}"
 fi
 echo "SillyTavern: $(git rev-parse --short HEAD) from ${ST_BRANCHES}"

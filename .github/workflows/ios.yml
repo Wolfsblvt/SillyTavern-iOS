@@ -38,6 +38,10 @@ jobs:
 
       - name: Start a disposable SillyTavern with the synthetic fixtures
         run: ./testing/fixtures/serve-sillytavern.sh
+        env:
+          # Staging plus the core pull requests the app relies on before they merge:
+          # SillyTavern/SillyTavern#6408 (attachments) and #6409 (group speaker).
+          ST_BRANCHES: staging pull/6408/head pull/6409/head
 
       - name: Test on the iPhone Duo and an iPad simulator
         # Below the job's timeout, so a stuck run still keeps its log and results.

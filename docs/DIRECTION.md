@@ -19,24 +19,24 @@ Deliver a real, installable iPhone/iPad companion that connects to an existing s
 - Mobile notifications: coordinate bounded upstream ST changes with the core repository's conventions and backwards compatibility; design app registration, event semantics, notification preferences, privacy, routing to chats and APNs sender/auth separately. Ordinary local chat remains useful while upstream work proceeds.
 - Native conveniences: share sheet card import, attachments/media, voice and playback as the real ST flows allow, read-only cached material if it earns its privacy and recovery burden, more customization and selected native controls. The full view supplies everything not yet native.
 - Optional StoreKit supporter tiers, cosmetic alternative icons and curated styles; all baseline capabilities, system-native appearance and ordinary accessibility/customization remain free. See Vision and Decisions for the funding boundary. No pricing, store products or purchase effects yet.
-- Publish source after the initial baseline/scaffolding is ready and the exact private tree is ready for public disclosure; qualify license, naming, credentials, fixtures, onboarding and the free build path. Source publication does not imply an App Store release.
+- Source publication is done (public since 2026-12-17, [D05](DECISIONS.md)); it does not imply an App Store release.
 
 ## Current standing
 
 Wolf ratified the interactive [design mockup](design/README.md) on 2026-12-17. The first native tranche, steps 1 to 4 above, is implemented as a SwiftUI app with its Xcode project, unit tests and a macOS build route ([Development](DEVELOPMENT.md)). Its page adapter is exercised live against a test SillyTavern. Simulator evidence comes from the macOS runner. It targets iOS 18 and later ([D18](DECISIONS.md)).
 
-Three small core changes the app needs were merged into SillyTavern `staging` on 2026-12-17. The app's minimum SillyTavern version is the first release that contains them. The licence is AGPL-3.0 ([D15](DECISIONS.md)). The bundle identifier is provisional.
+The composer attaches photos and files, and group chats choose who answers next. Both go through SillyTavern's own send path.
+
+Five small core changes the app needs went to SillyTavern as separate pull requests. Three were merged into `staging` on 2026-12-17; programmatic attachments ([#6408](https://github.com/SillyTavern/SillyTavern/pull/6408)) and the group speaker option ([#6409](https://github.com/SillyTavern/SillyTavern/pull/6409)) are open. The app's minimum SillyTavern version is the first release that contains all five. The licence is AGPL-3.0 ([D15](DECISIONS.md)), and the source has been public since 2026-12-17 ([D05](DECISIONS.md)). The bundle identifier is provisional.
 
 Still open:
 
 - Step 5: reconnect, process recovery, long histories and extension-rich fixtures on simulators.
-- Physical devices, signing and TestFlight, through the Wolf Ops lane.
-- In the composer: attaching files, which needs a core API for programmatic attachments, and generating images.
-- Choosing who speaks next in a group without generating at once, which needs a core send option.
+- Physical devices, signing and TestFlight, through the Wolf Ops first-party lane, which has admitted the app.
+- Generating images from the composer.
 - Expression sprites on the stage.
 - Notifications.
 - Supporter cosmetics.
 - Branding.
-- Publication.
 
-No store submission, notification service or publication has happened.
+No store submission or notification service has happened.

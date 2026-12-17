@@ -30,7 +30,7 @@ final class ConnectedJourneyTests: XCTestCase {
         app.launchArguments = ["-STServerURL", server]
         app.launch()
 
-        // Phone and iPad run at the same time against one server, so each talks to its own character.
+        // Phone and iPad run against one server, so each talks to its own character.
         let pad = UIDevice.current.userInterfaceIdiom == .pad
         let character = pad ? "Juniper" : "Tomo"
         let message = pad ? "Status report, please." : "are you still awake?"
@@ -69,6 +69,52 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 20))
         XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 10), "The transcript was lost on the way back.")
         keepScreenshot(app, "Back in the app")
+    }
+
+    /// A group chat: Who answers next picks a member, the dock shows the choice, and a sent message
+    /// gets a reply. Which member answered is SillyTavern's part, checked in its own tests.
+    @MainActor
+    func testGroupSpeakerChoice() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let group = pad ? "Late Night Crew" : "The Ember Road Company"
+        let member = pad ? "Juniper" : "Sister Ilse"
+        let message = pad ? "Anyone still up?" : "What lies ahead on the road?"
+        let replyHints = pad ? ["Course corrected", "ran the numbers"] : ["toll wall", "Hmph", "bell"]
+
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", group)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 120), "The group chat did not appear.")
+        row.tap()
+
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        let chip = app.buttons["Who answers next: Auto"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 20))
+        chip.tap()
+        // The sheet's row, not a row in the iPad's chat list behind it.
+        let choice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", member, "Answers your messages")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 10))
+        keepScreenshot(app, "Who answers next")
+        choice.tap()
+
+        let firstName = member.split(separator: " ").first.map(String.init) ?? member
+        XCTAssertTrue(app.buttons["Who answers next: \(firstName)"].waitForExistence(timeout: 10), "The dock does not show the chosen member.")
+
+        composer.tap()
+        composer.typeText(message)
+        app.buttons["send"].tap()
+        XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 30), "The sent message did not reach the transcript.")
+        XCTAssertTrue(webText(app, replyHints).waitForExistence(timeout: 60), "No reply streamed into the transcript.")
+        waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)
+        XCTAssertTrue(app.buttons["Who answers next: \(firstName)"].exists, "The choice did not hold after sending.")
+        keepScreenshot(app, "Group conversation")
     }
 
     /// Text inside the SillyTavern page containing any of the given snippets.
