@@ -225,35 +225,73 @@
      * Answers once SillyTavern has taken the text, which it shows by emptying its chat box, and fails if it
      * leaves the text there. The reply streams on after that.
      */
+    // SillyTavern has one chat box; Quick Replies, commands and extensions read and write it. The app keeps a draft
+    // for each chat. While a chat is open, the box and that chat's draft are the same text.
+
+    const chatBox = () => document.getElementById('send_textarea');
+    /** The text in the box as the app last heard of it. */
+    let sharedDraft = '';
+    /** A message is on its way. The box is SillyTavern's until it has taken the text. */
+    let sendingDraft = false;
+
+    /** The app's draft goes into SillyTavern's chat box. */
+    function setDraft({ text }) {
+        if (sendingDraft || !isCompanion()) return;
+        sharedDraft = text;
+        if (chatBox().value !== text) chatBox().value = text;
+    }
+
+    /** Tells the app what SillyTavern, a Quick Reply or an extension made of the chat box. */
+    function reportDraft({ replace = false } = {}) {
+        const text = chatBox().value;
+        if (sendingDraft || (!replace && text === sharedDraft)) return;
+        const { characterAvatar, groupId, chatId } = chatState();
+        // Without `was`, the text replaces the app's draft whatever that says.
+        post('draft', { characterAvatar, groupId, chatId, text, was: replace ? null : sharedDraft });
+        sharedDraft = text;
+    }
+
+    async function runQuickReply({ set, id }) {
+        try {
+            await window.quickReplyApi.executeQuickReply(set, Number(id));
+        } finally {
+            // Quick Replies write to the box without an event, also when they are meant not to send.
+            if (isCompanion()) reportDraft();
+        }
+    }
+
     async function send({ text, speaker }) {
         const c = ctx();
         if (c.isGenerating()) throw new Error('SillyTavern is still writing. Send again when it is done.');
-        const box = document.getElementById('send_textarea');
+        const box = chatBox();
         const index = speaker && c.groupId ? c.characters.findIndex((ch) => ch.avatar === speaker) : -1;
-        const sending = c.chatInput.send(text, index >= 0 ? { forceChId: index } : {});
         // Without text there is nothing to lose: the send goes out with its files or asks for a reply.
         let taken = !text;
-        if (!taken) {
-            let check;
-            const emptied = new Promise((resolve) => {
-                check = () => {
-                    if (box.value) return;
-                    taken = true;
-                    resolve();
-                };
-                box.addEventListener('input', check);
-            });
-            try {
-                await Promise.race([emptied, sending]);
-            } finally {
-                box.removeEventListener('input', check);
-                taken ||= !box.value;
-                if (!taken) {
-                    // The app keeps the draft, so it doesn't stay behind in SillyTavern's chat box as well.
-                    box.value = '';
-                    box.dispatchEvent(new Event('input', { bubbles: true }));
-                }
-            }
+        let check;
+        // A command empties the box within the call to send, so this listens before it.
+        const emptied = new Promise((resolve) => {
+            check = () => {
+                if (box.value) return;
+                taken = true;
+                // What a command puts into the box from here on is for the app.
+                sharedDraft = '';
+                sendingDraft = false;
+                resolve();
+            };
+        });
+        sendingDraft = true;
+        if (text) box.addEventListener('input', check);
+        let sending;
+        try {
+            sending = c.chatInput.send(text, index >= 0 ? { forceChId: index } : {});
+            if (text) await Promise.race([emptied, sending]);
+        } finally {
+            box.removeEventListener('input', check);
+            taken ||= !box.value;
+            sendingDraft = false;
+            sharedDraft = taken ? '' : text;
+            // A command may have left its own text in the box by now.
+            if (taken) reportDraft();
         }
         if (!taken) {
             throw new Error(ctx().onlineStatus === 'no_connection'
@@ -737,6 +775,7 @@
     function setPresentation({ mode, panel, options: next }) {
         if (next) options = next;
         const companion = mode !== 'full';
+        const wasFull = document.body.classList.contains('st-companion-full');
         // Full SillyTavern takes over an open question with its own popup.
         if (!companion && personaAsk) settlePersonaAsk(undefined);
         keepReadingPosition(() => {
@@ -747,12 +786,296 @@
             document.body.classList.toggle('st-companion-ios', options.look === 'system');
             document.body.classList.toggle('st-companion-dark', !!options.dark);
         });
+        // Full SillyTavern shows its popups itself.
+        pushPopup();
+        // The draft goes along both ways. The box grows with its text when it hears of it.
+        if (!companion && !wasFull) chatBox().dispatchEvent(new Event('input', { bubbles: true }));
+        if (companion && wasFull) reportDraft({ replace: true });
         if (!companion && panel && PANELS[panel]) {
             const toggle = document.querySelector(PANELS[panel]);
             const drawer = toggle?.closest('.drawer');
             const isOpen = drawer?.querySelector('.drawer-content')?.classList.contains('openDrawer');
             if (toggle && !isOpen) toggle.click();
         }
+    }
+
+    // ---------- SillyTavern's popups ----------
+
+    // SillyTavern and its extensions ask through one Popup class. The app draws a popup whose content is plain
+    // text, with its buttons and declared inputs, and answers it through the popup's own controls, so the caller
+    // gets the same result as from a tap in the page. Anything else, and anything in doubt, stays the page's popup.
+
+    /** Popups on screen, oldest first: { popup, native, page, elements, known, notice, observer } */
+    let openPopups = [];
+    let postedPopup = 'null';
+
+    const TEXT_TAGS = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'SMALL', 'SPAN', 'CODE', 'VAR', 'KBD', 'SAMP', 'Q', 'FONT', 'MARK', 'SUB', 'SUP', 'ABBR', 'TIME']);
+    const BLOCK_TAGS = new Set(['DIV', 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'PRE', 'BLOCKQUOTE', 'SECTION']);
+    const INTERACTIVE = '[onclick], [contenteditable], [data-result], .menu_button, .interactable, [role="button"]';
+
+    /** Thrown while reading a popup the app can't show faithfully. */
+    class NotPlain extends Error {}
+
+    const isShown = (element) => getComputedStyle(element).display !== 'none';
+
+    /** The popup's text as blocks of styled runs, and the checkboxes in it. Throws NotPlain for anything else. */
+    function readContent(root) {
+        const blocks = [];
+        const checkboxes = [];
+        let block = null;
+        const open = (style) => { block = { style, runs: [] }; blocks.push(block); };
+        const add = (text, style, pre) => {
+            const value = pre ? text : text.replace(/[\t\n\r ]+/g, ' ');
+            if (!value) return;
+            if (!block) open('text');
+            const last = block.runs.at(-1);
+            if (!pre && value.startsWith(' ') && (!last || /\s$/.test(last.text))) {
+                if (value.length > 1) add(value.slice(1), style, pre);
+                return;
+            }
+            if (last && last.bold === style.bold && last.italic === style.italic && last.code === style.code) last.text += value;
+            else block.runs.push({ text: value, ...style });
+        };
+        const walk = (node, style, kind) => {
+            if (node.nodeType === Node.TEXT_NODE) {
+                add(node.data, style, getComputedStyle(node.parentElement).whiteSpace.startsWith('pre'));
+                return;
+            }
+            if (node.nodeType !== Node.ELEMENT_NODE || !isShown(node)) return;
+            const tag = node.tagName;
+            if (tag === 'BR') {
+                if (block?.runs.length) block.runs.at(-1).text += '\n';
+                return;
+            }
+            if (tag === 'HR') { block = null; return; }
+            if (node.matches(INTERACTIVE)) throw new NotPlain();
+            if (tag === 'LABEL') {
+                const boxes = node.querySelectorAll('input, select, textarea, button, a, img');
+                if (boxes.length !== 1 || !boxes[0].matches('input[type="checkbox"]')) throw new NotPlain();
+                checkboxes.push({ element: boxes[0], label: node.textContent.replace(/\s+/g, ' ').trim() });
+                block = null;
+                return;
+            }
+            // SillyTavern's icons are empty elements with an icon font.
+            if (/(^|\s)fa-/.test(node.className) && !node.textContent.trim() && !node.children.length) {
+                if (getComputedStyle(node).cursor === 'pointer') throw new NotPlain();
+                return;
+            }
+            const isBlock = BLOCK_TAGS.has(tag);
+            if (!isBlock && !TEXT_TAGS.has(tag)) throw new NotPlain();
+            // Something to click, although nothing in the markup says so.
+            if (getComputedStyle(node).cursor === 'pointer') throw new NotPlain();
+            if (isBlock) {
+                block = null;
+                if (/^H[1-6]$/.test(tag)) kind = 'title';
+                else if (tag === 'LI') kind = 'bullet';
+                else if (tag === 'PRE') kind = 'code';
+                if (kind !== 'text') open(kind);
+            }
+            const inner = {
+                bold: style.bold || tag === 'B' || tag === 'STRONG',
+                italic: style.italic || tag === 'I' || tag === 'EM' || tag === 'VAR',
+                code: style.code || tag === 'CODE' || tag === 'KBD' || tag === 'SAMP' || tag === 'PRE',
+            };
+            for (const child of node.childNodes) walk(child, inner, kind);
+            if (isBlock) block = null;
+        };
+        for (const child of root.childNodes) walk(child, { bold: false, italic: false, code: false }, 'text');
+        for (const { runs } of blocks) {
+            if (runs.length) runs.at(-1).text = runs.at(-1).text.trimEnd();
+        }
+        return { blocks: blocks.filter(({ runs }) => runs.some(({ text }) => text.trim())), checkboxes };
+    }
+
+    const fieldValue = (element) => (element.type === 'checkbox' ? String(element.checked) : element.value);
+
+    /** What the app needs to draw the popup. Throws NotPlain when the page has to show it. */
+    function readPopup(entry) {
+        const { popup } = entry;
+        const { dlg, body, content } = popup;
+        if (dlg.classList.contains('transparent_dialogue_popup') || isShown(popup.cropWrap)) throw new NotPlain();
+        // Parts an extension added around the content.
+        const known = new Set([content, popup.cropWrap, popup.mainInput, popup.inputControls, popup.buttonControls]);
+        if ([...body.children].some((child) => !known.has(child) && isShown(child))) throw new NotPlain();
+        if ([...dlg.children].some((child) => child !== body && child !== popup.closeButton && child.id !== 'toast-container' && isShown(child))) throw new NotPlain();
+
+        const { blocks, checkboxes } = readContent(content);
+        const elements = new Map();
+        const fields = [];
+        const addField = (element, type, label, hint) => {
+            const key = `field-${fields.length}`;
+            elements.set(key, element);
+            const value = fieldValue(element);
+            // The app keeps what the user types and takes a value from here only when the page set it.
+            const fromPage = entry.known.get(element) !== value;
+            entry.known.set(element, value);
+            fields.push({
+                key, type, label: label || null, hint: hint || null, value, fromPage,
+                rows: Number(element.rows) || 1, disabled: !!element.disabled, focused: element.hasAttribute('autofocus'),
+            });
+        };
+        for (const { element, label } of checkboxes) addField(element, 'checkbox', label, null);
+        if (isShown(popup.mainInput)) {
+            const input = popup.mainInput;
+            addField(input, input.rows > 1 || input.value.includes('\n') ? 'multiline' : 'text', null, input.placeholder || input.title);
+        }
+        if (isShown(popup.inputControls)) {
+            for (const label of popup.inputControls.children) {
+                if (!isShown(label)) continue;
+                const inputs = label.querySelectorAll('input, textarea, select, button, a, img');
+                const input = inputs[0];
+                if (label.tagName !== 'LABEL' || inputs.length !== 1) throw new NotPlain();
+                const type = input.tagName === 'TEXTAREA' ? 'multiline' : { checkbox: 'checkbox', text: 'text', number: 'number' }[input.type];
+                if (!type) throw new NotPlain();
+                addField(input, type, label.textContent.replace(/\s+/g, ' ').trim(), type === 'checkbox' ? label.querySelector('[title]')?.title : input.placeholder);
+            }
+        }
+
+        const buttons = [];
+        const addButton = (element, label) => {
+            const key = `button-${buttons.length}`;
+            elements.set(key, element);
+            const result = element.dataset.result;
+            buttons.push({
+                key, label,
+                isDefault: element.classList.contains('menu_button_default'),
+                isCancel: element === popup.cancelButton || element === popup.closeButton || result === '0' || result === 'null',
+                isDestructive: element.classList.contains('red_button') || element.classList.contains('caution'),
+            });
+        };
+        if (isShown(popup.buttonControls)) {
+            for (const element of popup.buttonControls.children) {
+                if (!isShown(element)) continue;
+                const label = element.textContent.replace(/\s+/g, ' ').trim();
+                if (!element.classList.contains('menu_button') || !label || element.querySelector('input, select, textarea, img')) throw new NotPlain();
+                addButton(element, label);
+            }
+        }
+        if (isShown(popup.closeButton)) addButton(popup.closeButton, 'Close');
+        if (!buttons.length || (!blocks.length && !fields.length)) throw new NotPlain();
+        entry.elements = elements;
+        return { blocks, fields, buttons, leading: dlg.classList.contains('left_aligned_dialogue_popup') };
+    }
+
+    const isCompanion = () => document.body.classList.contains('st-companion');
+    const isOpenPopup = ({ popup }) => popup.dlg.open && !popup.dlg.hasAttribute('closing');
+
+    /** Tells the app which popup is on top now and how to show it. */
+    function pushPopup({ again = false } = {}) {
+        openPopups = openPopups.filter((entry) => {
+            if (entry.popup.dlg.isConnected) return true;
+            entry.observer.disconnect();
+            return false;
+        });
+        let top = null;
+        for (const entry of openPopups) {
+            let read = null;
+            if (isCompanion() && isOpenPopup(entry) && !entry.page) {
+                try {
+                    read = readPopup(entry);
+                } catch (error) {
+                    if (!(error instanceof NotPlain)) console.warn('[companion] popup stays in the page', error);
+                    // Once the page has shown it, it stays there.
+                    entry.page = true;
+                }
+            }
+            entry.native = !!read;
+            if (entry.popup.dlg.classList.contains('st-companion-native') !== entry.native && !entry.popup.dlg.hasAttribute('closing')) {
+                entry.popup.dlg.classList.toggle('st-companion-native', entry.native);
+                // No keyboard or caret for a popup the page doesn't show.
+                if (entry.native && entry.popup.dlg.contains(document.activeElement)) document.activeElement.blur();
+            }
+            if (isCompanion() && isOpenPopup(entry)) {
+                top = { id: entry.popup.id, native: read ? { ...read, notice: entry.notice } : null };
+            }
+        }
+        const json = JSON.stringify(top);
+        // Values the page set count once; the next message must not bring them back over what the user typed.
+        if (json === postedPopup && !again) return;
+        postedPopup = json;
+        post('popup', { popup: top });
+    }
+
+    const pushPopupSoon = debounce(pushPopup, 30);
+
+    function onPopupOpened(popup) {
+        if (!popup?.dlg || openPopups.some((entry) => entry.popup === popup)) return;
+        // A loading overlay is a popup without a way to close it. There is nothing to answer.
+        if (!isShown(popup.closeButton) && !isShown(popup.buttonControls)) return;
+        const entry = { popup, native: false, page: false, elements: new Map(), known: new Map(), notice: null };
+        entry.observer = new MutationObserver((changes) => {
+            for (const { target, addedNodes } of changes) {
+                if (target.id !== 'toast-container' || !entry.native) continue;
+                // SillyTavern explains here why a popup doesn't close.
+                for (const node of addedNodes) entry.notice = node.textContent?.replace(/\s+/g, ' ').trim() || entry.notice;
+            }
+            if (popup.dlg.hasAttribute('closing') || !popup.dlg.open) pushPopup();
+            else pushPopupSoon();
+        });
+        entry.observer.observe(popup.dlg, {
+            childList: true, subtree: true, characterData: true, attributes: true,
+            attributeFilter: ['class', 'style', 'disabled', 'hidden', 'placeholder', 'closing', 'open'],
+        });
+        openPopups.push(entry);
+        pushPopup();
+    }
+
+    function nativePopup(id) {
+        const entry = openPopups.find((x) => x.popup.id === id);
+        if (!entry?.native || !isOpenPopup(entry)) throw new Error('SillyTavern isn\'t asking that any more.');
+        return entry;
+    }
+
+    function setField(entry, key, value) {
+        const element = entry.elements.get(key);
+        if (!element || element.disabled || fieldValue(element) === value) return;
+        entry.known.set(element, value);
+        // A click is what a tap does: it changes the box and tells whoever listens.
+        if (element.type === 'checkbox') { element.click(); return; }
+        element.value = value;
+        element.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    /** The user typed or ticked something. The popup's own page code can react to it, as it does in the page. */
+    function setPopupField({ id, key, value }) {
+        setField(nativePopup(id), key, value);
+    }
+
+    const until = async (condition, ms) => {
+        for (const end = Date.now() + ms; Date.now() < end && !condition();) await new Promise((resolve) => setTimeout(resolve, 20));
+        return condition();
+    };
+
+    /** Answers a popup with one of its buttons. A popup can refuse to close; then it stays as it is. */
+    async function answerPopup({ id, button, values }) {
+        const entry = nativePopup(id);
+        const element = entry.elements.get(button);
+        if (!element) throw new Error('SillyTavern changed its question. Look at it again.');
+        for (const [key, value] of Object.entries(values ?? {})) setField(entry, key, value);
+        for (const field of entry.elements.values()) {
+            if (field.matches('input:not([type="checkbox"]), textarea')) field.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        entry.notice = null;
+        element.click();
+        const closed = await until(() => !isOpenPopup(entry), 400);
+        // The page may have corrected a value, which changes nothing else it could notice.
+        if (!closed) pushPopup();
+        return closed;
+    }
+
+    /** The way out of a popup the page shows, for a screen without an Escape key. */
+    async function cancelPopup({ id }) {
+        const entry = openPopups.find((x) => x.popup.id === id);
+        if (!entry || !isOpenPopup(entry)) return true;
+        entry.popup.dlg.dispatchEvent(new Event('cancel', { cancelable: true }));
+        return until(() => !isOpenPopup(entry), 400);
+    }
+
+    /** The app shows only the page's popup over its own screens, so everything else in the page is see-through. */
+    function setPopupStage({ on, top = 0, bottom = 0 }) {
+        document.documentElement.style.setProperty('--st-companion-stage-top', `${Number(top) || 0}px`);
+        document.documentElement.style.setProperty('--st-companion-stage-bottom', `${Number(bottom) || 0}px`);
+        document.documentElement.classList.toggle('st-companion-popup-stage', !!on);
     }
 
     // Long-press on a message asks the app for its native message menu.
@@ -823,9 +1146,10 @@
         stop: () => ctx().stopGeneration(),
         swipe: ({ direction }) => (direction === 'left' ? ctx().swipe.left(null) : ctx().swipe.right(null)),
         newSwipe, startDelete, cancelDelete, finishDelete, setInsets,
-        runQuickReply: ({ set, id }) => window.quickReplyApi.executeQuickReply(set, Number(id)),
+        runQuickReply, setDraft,
         setQuickReplyPinned,
         messageAction, editMessage, setFavourite, setPersona, setPersonaLock, answerPersona,
+        setPopupField, answerPopup, cancelPopup, setPopupStage,
         setConnectionProfile, setPreset,
         setReasoningEffort: ({ value }) => setControl('#openai_reasoning_effort', value),
         setTemperature: ({ value }) => setControl(ctx().mainApi === 'openai' ? '#temp_openai' : '#temp_textgenerationwebui', value),
@@ -873,6 +1197,8 @@
             document.body.classList.add('st-companion-stage-sprites');
             c.eventSource.on(types.EXPRESSION_UPDATED, (event) => { onExpressionUpdated(event); pushChat(); });
         }
+        // A command, a Quick Reply or an extension changed the chat box.
+        chatBox().addEventListener('input', () => { if (isCompanion()) reportDraft(); });
         const pushRecent = debounce(() => post('recentChanged', {}), 400);
         const pushSnapshot = debounce(async () => post('snapshot', await snapshot()), 400);
         const pushPersonas = debounce(async () => post('personas', await personas()), 60);
@@ -914,6 +1240,7 @@
         pushChat();
         // SillyTavern can open its last chat, and ask, before the app is ready for it.
         if (personaAsk) postPersonaAsk();
+        if (openPopups.length) pushPopup({ again: true });
     }
 
     window.STCompanion = { call };
@@ -939,6 +1266,11 @@
             eventSource.on(eventTypes.CHAT_CHANGED, () => {
                 if (personaAsk && personaAsk.chatId !== ctx().getCurrentChatId()) settlePersonaAsk(null);
             });
+        }
+        // Without these events (an older SillyTavern) the page shows its popups itself.
+        if (eventTypes.POPUP_OPENED && eventTypes.POPUP_CLOSED) {
+            eventSource.on(eventTypes.POPUP_OPENED, onPopupOpened);
+            eventSource.on(eventTypes.POPUP_CLOSED, () => pushPopup());
         }
         eventSource.on(eventTypes.APP_READY, () => {
             clearInterval(wait);

@@ -60,6 +60,33 @@ body.st-companion dialog.popup .popup-content {
     overflow-y: auto;
 }
 
+/* The app draws this popup. It stays open here, unseen, until the app answers it. */
+body.st-companion dialog.popup.st-companion-native {
+    opacity: 0 !important;
+    pointer-events: none;
+}
+
+body.st-companion dialog.popup.st-companion-native::backdrop {
+    display: none;
+}
+
+/* The page's own popup over one of the app's screens: only the popup shows, with room for the app's close button. */
+html.st-companion-popup-stage body.st-companion {
+    --st-companion-top: var(--st-companion-stage-top, 0px);
+    --st-companion-bottom: var(--st-companion-stage-bottom, 0px);
+    background: transparent !important;
+}
+
+html.st-companion-popup-stage body.st-companion > :not(dialog) {
+    visibility: hidden !important;
+}
+
+html.st-companion-popup-stage body.st-companion dialog.popup::backdrop {
+    background-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
 /* SillyTavern's short messages appear below the header too. Inside a popup they keep the popup's own place. */
 body.st-companion > #toast-container {
     margin-top: calc(var(--st-companion-top, 0px) + 8px);

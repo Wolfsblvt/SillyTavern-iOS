@@ -61,6 +61,11 @@ final class WebViewPlacement {
     private let webView: WKWebView
     private var parking: WebViewContainer?
     private var claims: [Weak] = []
+    /// Called whenever the page may have moved to another place.
+    var didPlace: (() -> Void)?
+
+    /// A screen of the app shows the page, instead of it resting behind them.
+    var isOnScreen: Bool { claims.contains { $0.container?.window != nil } }
 
     private struct Weak {
         weak var container: WebViewContainer?
@@ -99,6 +104,7 @@ final class WebViewPlacement {
             ?? parking
             ?? claims.last?.container
         target?.adopt(webView)
+        didPlace?()
     }
 }
 

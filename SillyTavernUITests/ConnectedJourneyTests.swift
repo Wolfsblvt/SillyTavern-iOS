@@ -155,6 +155,60 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Expression sprite")
     }
 
+    /// SillyTavern's popups: the app draws a plain one and gives the answer back, and what a command writes into
+    /// SillyTavern's chat box is the app's draft. A popup with a picture stays the page's and is shown over the
+    /// chat list, where the page itself isn't on screen.
+    @MainActor
+    func testPopups() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear.")
+        row.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        composer.tap()
+        composer.typeText("/input rows=1 Where to? | /setinput {{pipe}}")
+        app.buttons["send"].tap()
+        let field = app.descendants(matching: .any).matching(identifier: "popup-field").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "The app did not draw the question. On screen: \(visibleText(app))")
+        XCTAssertTrue(app.staticTexts["Where to?"].exists)
+        field.tap()
+        field.typeText("The harbour")
+        keepScreenshot(app, "Popup")
+        app.buttons.matching(NSPredicate(format: "identifier == 'popup-button' AND label ==[c] 'OK'")).firstMatch.tap()
+        waitUntil(composer, "value == 'The harbour'", timeout: 20)
+        XCTAssertFalse(field.exists, "The answered question is still there.")
+
+        composer.tap()
+        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40))
+        composer.typeText("/delay 4000 | /popup <img src=img/ai4.png>")
+        app.buttons["send"].tap()
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            app.buttons["Back to Chats"].tap()
+        }
+        let close = app.buttons["popup-close"]
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // Beside the list the chat stays on screen, and the page shows its popup there.
+            let ok = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'OK'")).firstMatch
+            XCTAssertTrue(ok.waitForExistence(timeout: 20), "The page did not show its popup.")
+            keepScreenshot(app, "Popup of the page")
+        } else {
+            XCTAssertTrue(close.waitForExistence(timeout: 20), "The page's popup did not come to the chat list. On screen: \(visibleText(app))")
+            keepScreenshot(app, "Popup of the page")
+            close.tap()
+            waitUntil(close, "exists == false", timeout: 10)
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+        }
+    }
+
     /// Personas: Kestrel has two connected, so SillyTavern asks which one, and the app puts the question.
     /// The answer is remembered for the chat, and the persona page changes SillyTavern's locks.
     @MainActor

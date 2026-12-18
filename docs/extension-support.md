@@ -14,7 +14,9 @@ The app runs the real SillyTavern page, so extensions load and run as they do in
 | --- | --- |
 | Macros, slash commands | Work, and appear in the native composer's suggestions |
 | Changes to messages: rendering, buttons and panels inside them | Work, because the transcript is SillyTavern's own |
-| Popups and short messages | Appear between the native header and the composer |
+| Popups | Plain ones are drawn by the app, the others by the page, on any screen of the app (needs [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433)) |
+| Short messages | Appear between the native header and the composer |
+| The text in the chat box | Quick Replies, commands and extensions read and write the app's draft |
 | Elements floating over the page | Appear, but can end up under native controls |
 | Prompt interceptors, function tools, events | Not affected by the view, not tested separately |
 | Entries in the wand menu | **Hidden.** SillyTavern's own extensions are affected too: Generate Image, Caption, Gallery, TTS, Translate, Token Counter, Data Bank |
@@ -22,21 +24,21 @@ The app runs the real SillyTavern page, so extensions load and run as they do in
 | Buttons beside the input, a bar above the chat, top bar drawers, movable panels | **Hidden.** A panel such as the Gallery opens unseen |
 | Settings | In full SillyTavern |
 
-Full SillyTavern always has everything. One gap isn't about hidden controls: a popup that opens while the user is in the chat list waits where nobody sees it.
+Full SillyTavern always has everything.
 
 ## Popups come first
 
 SillyTavern core and its extensions ask almost everything through popups, and all of them go through one `Popup` class with a type, buttons, declared inputs and one result. Wolf, who reworked that engine, suggested on 2026-12-18 building them natively on it.
 
-- **Native:** a confirm, input or text popup whose content is plain text becomes an app sheet with its title, text, buttons, input field and declared extra inputs. In core, confirm and input make up roughly seven of ten popup calls, though not all of those have plain content.
-- **The page's own popup:** anything with live content, such as a form, a list to click, an image or the crop tool. The app doesn't rebuild it. It stays between the native header and composer, as today.
-- **When in doubt, the page's own popup.** An extension may fill or change a popup after it opens, so content that changes falls back too.
+- **Native:** a confirm, input or text popup whose content is plain text becomes a dialog of the app with its title, text, buttons, input field and declared extra inputs. A labelled checkbox in the text counts as an input, as when deleting a character. In core, confirm and input make up roughly seven of ten popup calls, though not all of those have plain content.
+- **The page's own popup:** anything with live content, such as a form, a list to click, an image or the crop tool. The app doesn't rebuild it. It stays between the native header and composer. When no screen shows the page, or a sheet covers it, the page's popup comes to the front by itself, with a Close button of the app.
+- **When in doubt, the page's own popup.** An extension may fill or change a popup after it opens, so the app reads it again on every change and hands it to the page as soon as it is no longer plain. The buttons of `/buttons` sit inside the content, so that popup is the page's too.
 
 Either kind comes to the front wherever the user is, including the chat list.
 
-Checked on 2026-12-18 against SillyTavern's engine in WebKit: a script outside the popup can read its title, text, buttons and declared inputs, fill the fields and answer it. The caller gets the same result as from a tap, and a popup that refuses to close stays open. The app side isn't built.
+Checked on 2026-12-18 against SillyTavern's engine in WebKit: a script outside the popup can read its title, text, buttons and declared inputs, fill the fields and answer it. The caller gets the same result as from a tap, and a popup that refuses to close stays open.
 
-[#6433](https://github.com/SillyTavern/SillyTavern/pull/6433) adds the events `POPUP_OPENED` and `POPUP_CLOSED`, which pass the `Popup` itself. There is no event for content that changes while a popup is open; the app has to watch the popup's element for that. The loading overlay is a popup too and has to be left out. The older `callPopup` has its own dialog and stays on the page.
+[#6433](https://github.com/SillyTavern/SillyTavern/pull/6433) adds the events `POPUP_OPENED` and `POPUP_CLOSED`, which pass the `Popup` itself. There is no event for content that changes while a popup is open; the app has to watch the popup's element for that. The loading overlay is a popup too and is left out. With a SillyTavern without these events, the page shows all its popups itself, and one that opens outside a chat waits there. The older `callPopup` has its own dialog and stays on the page.
 
 ## The layer
 
@@ -116,7 +118,7 @@ A new *kind* of native place, such as a widget, still needs an app update.
 
 ## Order
 
-1. **Popups:** the events are in [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433). Native popups in the app come next; they are what people meet most.
+1. **Popups:** the events are in [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433). The app draws the plain ones and brings the others to the front.
 2. **Actions in core:** in [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434). Moving SillyTavern's built-in extensions over is optional, because the list has their buttons already.
 3. **Extension rows in the app's menus,** with submenus and the panel view.
 4. **The interface question in core,** and a page for extension authors.

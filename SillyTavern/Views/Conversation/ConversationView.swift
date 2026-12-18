@@ -457,6 +457,8 @@ private struct Dock: View {
                 .lineLimit(1...7)
                 .focused($fieldFocused)
                 .textInputAutocapitalization(.sentences)
+                // Commands are not prose.
+                .autocorrectionDisabled(text.wrappedValue.hasPrefix("/"))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
                 .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(palette.fill))
@@ -466,6 +468,8 @@ private struct Dock: View {
                     // Sent: the old cursor lies outside the empty field.
                     if value.isEmpty { selection = nil }
                 }
+                // The page wrote the text, so the old cursor may lie outside it.
+                .onChange(of: runtime.pageDrafts) { selection = nil }
 
             Button(action: sendOrStop) {
                 Image(systemName: runtime.chat.generating ? "stop.fill" : (palette.isSillyTavern ? "paperplane.fill" : "arrow.up"))

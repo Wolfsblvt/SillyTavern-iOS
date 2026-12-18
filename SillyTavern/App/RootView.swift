@@ -62,6 +62,7 @@ private struct ConnectedRoot: View {
             if phase == .active { Task { await runtime.checkConnection() } }
         }
         .overlay(alignment: .bottom) { toasts }
+        .background { PopupHost(runtime: runtime, palette: palette, popup: runtime.popup).accessibilityHidden(true) }
         .fullScreenCover(isPresented: fullBinding) {
             FullSillyTavernView()
                 .environment(runtime)

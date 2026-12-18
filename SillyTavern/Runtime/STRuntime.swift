@@ -70,6 +70,8 @@ final class STRuntime: NSObject {
     private(set) var personas = STPersonas()
     /// SillyTavern waits for the user to pick one of several connected personas.
     private(set) var personaAsk: STPersonaAsk?
+    /// The popup of SillyTavern or an extension that is on top now and waits for an answer.
+    private(set) var popup: STPopup?
     private(set) var theme: STTheme = .fallback
     private(set) var recentChats: [STRecentChat] = []
     private(set) var recentChatsLoaded = false
@@ -86,8 +88,16 @@ final class STRuntime: NSObject {
     private(set) var requestedSubject: STSubject?
     /// Chat switches under way. Until they are done, no chat counts as open.
     private var switches = 0
-    /// What the user has typed and not sent, for each chat, for as long as the app runs.
-    var drafts: [STThread: String] = [:]
+    /// What the user has typed and not sent, for each chat, for as long as the app runs. The open chat's draft is
+    /// also the text in SillyTavern's chat box, so Quick Replies, commands and extensions work with it.
+    var drafts: [STThread: String] = [:] {
+        didSet { if drafts != oldValue { shareDraftSoon() } }
+    }
+    /// Counts the drafts the page changed. The composer's cursor then starts afresh.
+    private(set) var pageDrafts = 0
+    private var draftSharing: Task<Void, Never>?
+    /// What the page did to the chat box while a message was on its way.
+    private var heldDraftChange: STDraftChange?
     /// A message is on its way and SillyTavern hasn't taken it yet.
     private(set) var sending = false
     /// In a group, the member (by avatar) who answers the user's next messages; nil leaves it to the
@@ -305,8 +315,11 @@ final class STRuntime: NSObject {
     // MARK: Presentation
 
     func setPresentation(_ presentation: PagePresentation, panel: String? = nil) {
+        // Full SillyTavern opens with the draft in its chat box, and has the box to itself from then on.
+        let draft = presentation == .full && self.presentation == .companion ? chat.thread : nil
         self.presentation = presentation
         Task {
+            if let draft { await shareDraft(of: draft) }
             var args: [String: Any] = ["mode": presentation.rawValue, "options": pageOptions]
             if let panel { args["panel"] = panel }
             try? await bridge.run("setPresentation", args)
@@ -340,6 +353,7 @@ final class STRuntime: NSObject {
             if phase == .setup { presentation = .companion }
             phase = .ready
             setPresentation(presentation)
+            shareDraftSoon()
             Task { await refreshAll() }
             if let reopen = reopenAfterLoad {
                 Task {
@@ -381,6 +395,15 @@ final class STRuntime: NSObject {
             if let envelope = try? decoder.decode(STBridgeEnvelope<Question>.self, from: data) {
                 personaAsk = envelope.payload.ask
             }
+        case "popup":
+            struct Top: Decodable, Sendable { var popup: STPopup? }
+            if let envelope = try? decoder.decode(STBridgeEnvelope<Top>.self, from: data) {
+                popup = envelope.payload.popup
+            }
+        case "draft":
+            if let envelope = try? decoder.decode(STBridgeEnvelope<STDraftChange>.self, from: data) {
+                apply(draft: envelope.payload)
+            }
         case "theme":
             if let envelope = try? decoder.decode(STBridgeEnvelope<STThemeSettings>.self, from: data) {
                 theme = envelope.payload.theme
@@ -414,14 +437,62 @@ final class STRuntime: NSObject {
         if changedChat {
             nextSpeaker = nil
             messageMenu = nil
+            shareDraftSoon()
             Task { await refreshQuickReplies() }
         }
+    }
+
+    // MARK: Drafts
+
+    /// Puts the open chat's draft into SillyTavern's chat box once the user pauses.
+    private func shareDraftSoon() {
+        draftSharing?.cancel()
+        draftSharing = Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, !sending, presentation == .companion, let thread = chat.thread else { return }
+            await shareDraft(of: thread)
+        }
+    }
+
+    private func shareDraft(of thread: STThread) async {
+        // The page refuses this when it has another chat open. That chat's draft follows on its own.
+        try? await bridge.run("setDraft", ["text": drafts[thread] ?? "", "thread": thread.arguments])
+    }
+
+    private func apply(draft change: STDraftChange) {
+        guard !sending else { heldDraftChange = change; return }
+        guard let thread = change.thread else { return }
+        let draft = drafts[thread] ?? ""
+        let text = change.applied(to: draft)
+        guard text != draft else { return }
+        pageDrafts += 1
+        drafts[thread] = text.isEmpty ? nil : text
+    }
+
+    // MARK: Popups
+
+    /// Answers a popup with one of its buttons. SillyTavern closes it, or keeps it open and says why.
+    func answerPopup(_ id: String, button: String, values: [String: String]) async {
+        await perform("answerPopup", ["id": id, "button": button, "values": values])
+    }
+
+    func setPopupField(_ id: String, key: String, value: String) async {
+        // The popup may have closed meanwhile; then there is nothing to tell.
+        try? await bridge.run("setPopupField", ["id": id, "key": key, "value": value])
+    }
+
+    func cancelPopup(_ id: String) async { await perform("cancelPopup", ["id": id]) }
+
+    /// Leaves only the page's popup visible in the page, between the given insets.
+    func setPopupStage(_ on: Bool, top: CGFloat = 0, bottom: CGFloat = 0) async {
+        try? await bridge.run("setPopupStage", ["on": on, "top": Double(top), "bottom": Double(bottom)])
     }
 
     /// The adapter's message numbers start over with every page load.
     private func forgetHeldMessages() {
         messageMenu = nil
         personaAsk = nil
+        popup = nil
         deleteCommit?.cancel()
         if pendingDelete != nil {
             pendingDelete = nil
@@ -583,7 +654,14 @@ final class STRuntime: NSObject {
     func sendDraft(in thread: STThread) async {
         guard !sending else { return }
         sending = true
-        defer { sending = false }
+        defer {
+            sending = false
+            if let change = heldDraftChange {
+                heldDraftChange = nil
+                apply(draft: change)
+            }
+            shareDraftSoon()
+        }
         let text = drafts[thread] ?? ""
         var args: [String: Any] = ["text": text, "thread": thread.arguments]
         if chat.groupId != nil, let nextSpeaker, chat.groupMembers.contains(nextSpeaker) { args["speaker"] = nextSpeaker }
@@ -624,6 +702,8 @@ final class STRuntime: NSObject {
     func newSwipe() async { await performInChat("newSwipe") }
 
     func runQuickReply(_ reply: STQuickReply) async {
+        // Quick Replies add to what is in the chat box, or send it along.
+        if let thread = chat.thread { await shareDraft(of: thread) }
         await performInChat("runQuickReply", ["set": reply.setName, "id": reply.id])
     }
 
@@ -633,7 +713,10 @@ final class STRuntime: NSObject {
     }
 
     func messageAction(_ action: MessageAction, ref: Int) async {
-        if action == .openInSillyTavern { presentation = .full }
+        if action == .openInSillyTavern {
+            if let thread = chat.thread { await shareDraft(of: thread) }
+            presentation = .full
+        }
         await perform("messageAction", ["action": action.rawValue, "ref": ref])
     }
 
@@ -867,6 +950,7 @@ extension STRuntime: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         pendingNavigation = nil
         pageIsReady = false
+        popup = nil
         guard phase == .ready else { return }
         // SillyTavern loaded itself again, as some of its settings do. The same chat opens once it is back.
         rememberOpenChat()
@@ -912,6 +996,7 @@ extension STRuntime: WKNavigationDelegate {
         // iOS may end the page's process while the app is in the background. Bring the same session back,
         // with the chat that was open.
         pageIsReady = false
+        popup = nil
         pendingNavigation = nil
         pageNeedsLoad = true
         reconnect()
