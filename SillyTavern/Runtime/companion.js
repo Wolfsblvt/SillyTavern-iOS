@@ -1405,6 +1405,18 @@
         box.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
+    /**
+     * Answers once nothing is being written any longer. WebKit lets a page in the background run
+     * for as long as the app waits for an answer from it, within the time iOS grants.
+     */
+    const untilQuiet = async () => {
+        const isBusy = () => ctx().isGenerating() || !!ctx().getPendingReplies?.().length;
+        // SillyTavern saves the chat after the last word, and an extension may go on from there.
+        for (let quiet = 0; quiet < 5; quiet = isBusy() ? 0 : quiet + 1) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+        }
+    };
+
     // ---------- Calls from the app ----------
 
     const METHODS = {
@@ -1414,6 +1426,7 @@
         send, attachFiles, importCards,
         clearAttachments: () => { ctx().chatInput.clearFiles(); return pendingAttachments(); },
         stop: () => ctx().stopGeneration(),
+        untilQuiet,
         swipe: ({ direction }) => (direction === 'left' ? ctx().swipe.left(null) : ctx().swipe.right(null)),
         newSwipe, startDelete, cancelDelete, finishDelete, setInsets,
         runQuickReply, setDraft,

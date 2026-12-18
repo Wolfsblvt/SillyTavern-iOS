@@ -75,9 +75,9 @@ const groupLines = [
     '*Ilse draws her hood back and listens, head tilted.* "The bell is on the east side. And it is not ringing in time with the wind."',
 ];
 
-/** A message with these words is answered late, long after iOS has suspended an app in the background. */
-const SLOW = /take your time/;
-const SLOW_MS = 100_000;
+/** What is answered late, long after iOS has suspended an app in the background. */
+const SLOW = [[/take your time/i, 100_000], [/take a minute/i, 60_000]];
+const pauseFor = (text) => SLOW.find(([words]) => words.test(text))?.[1] ?? 0;
 const PICTURE_MS = 5000;
 
 let counter = 0;
@@ -92,7 +92,7 @@ function pickReply(body) {
     const all = messages.map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
     const last = lastUserText(body);
     counter++;
-    if (SLOW.test(last)) return 'Well. That was worth the wait.';
+    if (pauseFor(last)) return 'Well. That was worth the wait.';
     if (/status|report|scan/.test(last) || /KESTREL|Juniper/.test(all) && counter % 2 === 0) return shipStatus(counter);
     if (/Juniper/.test(all)) return 'I ran the numbers twice, Captain. The second time was purely to enjoy being right. We have fuel for the jump, air for nine days, and coffee for *two*, which I am told is the real emergency.';
     if (/Quill/.test(all) || /table|explain|code/.test(last)) return lecture;
@@ -133,7 +133,7 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(raw); } catch { /* keep empty */ }
         const reply = pickReply(body);
         const id = `chatcmpl-mock-${Date.now()}`;
-        const pause = SLOW.test(lastUserText(body)) ? SLOW_MS : 0;
+        const pause = pauseFor(lastUserText(body));
         if (!body.stream) {
             await sleep(600 + pause);
             res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -156,7 +156,11 @@ const server = http.createServer(async (req, res) => {
     // The little of the SD WebUI API that SillyTavern needs to make a picture.
     if (url.pathname.startsWith('/sdapi/v1/')) {
         const isPicture = url.pathname.endsWith('/txt2img');
-        if (isPicture) await sleep(PICTURE_MS);
+        if (isPicture) {
+            let raw = '';
+            for await (const chunk of req) raw += chunk;
+            await sleep(PICTURE_MS + pauseFor(raw));
+        }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(isPicture ? { images: [drawPicture().toString('base64')] } : url.pathname.endsWith('/options') ? {} : []));
     }

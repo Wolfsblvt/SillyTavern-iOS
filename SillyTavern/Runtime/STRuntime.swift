@@ -356,9 +356,11 @@ final class STRuntime: NSObject {
     // MARK: Replies while the user is away
 
     /// The user is leaving the app, or only looks at something over it. From here on iOS waits for the replies.
+    /// That holds without notifications too, as the app is woken to let a group's turn go on.
     func leave(notifyReplies: Bool, notifyFailures: Bool) {
-        guard away == nil, notifyReplies || notifyFailures else { return }
+        guard away == nil else { return }
         away = (notifyReplies, notifyFailures)
+        ReplyWaiter.shared.onAnswer = { [weak self] in self?.pickUpReply() }
         waitForReplies()
     }
 
@@ -366,9 +368,29 @@ final class STRuntime: NSObject {
     func enterBackground() {
         guard chat.generating || !pendingReplies.replies.isEmpty else { return }
         leftDuringReply = true
+        keepPageRunning()
+    }
+
+    /// iOS has woken the app because a reply is there. The page gets the time to take it over, to save the chat and to
+    /// ask for what comes next, such as the next member's reply in a group. iOS then waits for that one too.
+    private func pickUpReply() {
+        guard away != nil, UIApplication.shared.applicationState == .background else { return }
+        keepPageRunning()
+    }
+
+    /// The app's own time in the background isn't enough: WebKit pauses a page nobody sees, unless the app waits for
+    /// an answer from it.
+    private func keepPageRunning() {
         guard backgroundTime == .invalid else { return }
-        backgroundTime = UIApplication.shared.beginBackgroundTask(withName: "Reply") { [weak self] in
+        let time = UIApplication.shared.beginBackgroundTask(withName: "Reply") { [weak self] in
             MainActor.assumeIsolated { self?.endBackgroundTime() }
+        }
+        guard time != .invalid else { return }
+        backgroundTime = time
+        Task {
+            try? await bridge.run("untilQuiet")
+            // The answer can come after iOS has paused everything in between.
+            if backgroundTime == time { endBackgroundTime() }
         }
     }
 
@@ -382,15 +404,6 @@ final class STRuntime: NSObject {
         return leftDuringReply
     }
 
-    /// Nothing is being written any longer. SillyTavern gets a moment to save the chat.
-    private func endBackgroundTimeSoon() {
-        guard backgroundTime != .invalid, !chat.generating, pendingReplies.replies.isEmpty else { return }
-        Task {
-            try? await Task.sleep(for: .seconds(5))
-            if !chat.generating, pendingReplies.replies.isEmpty { endBackgroundTime() }
-        }
-    }
-
     private func endBackgroundTime() {
         guard backgroundTime != .invalid else { return }
         UIApplication.shared.endBackgroundTask(backgroundTime)
@@ -400,10 +413,7 @@ final class STRuntime: NSObject {
     private func apply(pending: STPendingReplies) {
         pendingReplies = pending
         replyRequests = []
-        guard !pending.replies.isEmpty else {
-            endBackgroundTimeSoon()
-            return
-        }
+        guard !pending.replies.isEmpty else { return }
         Task {
             let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
             guard pendingReplies == pending else { return }
