@@ -11,3 +11,19 @@ This repository owns the native iOS/iPadOS companion, not SillyTavern core. Read
 - All functional capabilities are free. Optional Store supporter cosmetics must not affect core behavior, access, compatibility, security, or updates.
 - Build the app from the [ratified design](docs/design/README.md): its mockup, [DESIGN.md](docs/DESIGN.md), [Experience](docs/design/experience.md) and [implementation handoff](docs/design/implementation.md). Refine within that experience freely; a change to the experience itself goes back to Wolf as a rendered alternative.
 - Build and test with `./scripts/ci-ios.sh` on macOS with Xcode 27, after `./testing/fixtures/serve-sillytavern.sh` for the connected journey; `./scripts/build-unsigned-ipa.sh` builds the unsigned device app. Without a Mac, the `ios.yml` workflow runs both on GitHub's macOS runners for every pull request and push to `main`, or with `gh workflow run ios.yml --ref <branch>`; the repository is public, so runs are free. Signing and device delivery belong to the Wolf Ops first-party signing lane, never this repository. Test against a disposable SillyTavern with the synthetic fixtures in `testing/fixtures`. [Development](docs/DEVELOPMENT.md) has the details. The design mockup opens with `node docs/design/mockup/serve.mjs`, then http://127.0.0.1:8130/.
+
+## Durable branch
+
+```text
+main:
+  maintainer integration: direct allowed
+  external contributions: PR required
+  required pre-integration evidence: none
+  required approval/review: none
+  resolved conversations: no
+  automatic CI: iOS build and test
+  automatic retained branch effects: none
+  other pre-update evidence: none
+```
+
+This is an early, pre-release repository with one maintainer. The first official release or real user reliance moves maintainer work to `PR preferred`.
