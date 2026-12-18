@@ -102,4 +102,6 @@ Then open http://127.0.0.1:8130/. An optional first argument changes the port. T
 
 ## Verification standing
 
+The test script lets a freshly booted simulator settle before it tests, for up to 12 minutes. iOS renders widgets and wallpapers on its first start, and with a load in the hundreds even opening a chat timed out. After a failure the run prints the recorded load.
+
 The unit tests cover server addresses, theme colour parsing, navigation and app settings. The page adapter has been exercised live against the integration SillyTavern in a browser, with synthetic content and the mock model. Rendering, layout, keyboard, scrolling and lifecycle on simulators are checked through the macOS run and its screenshots. Physical-device evidence waits for the signing lane. Record what was tested, against which SillyTavern revision and OS, and which claims remain unobserved.

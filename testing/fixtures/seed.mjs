@@ -270,6 +270,14 @@ async function main() {
     ]);
     await setCurrent('Tomo', 'Tomo - 2am noodles');
 
+    // Kestrel: the chat that asks which of two connected personas to use (prepare-sillytavern.mjs)
+    await saveChat('Kestrel', 'Kestrel - Night run', [header(),
+        charMsg('Kestrel', '*A figure drops onto the fire escape beside you.* "You the client? You do not look like the client."', now - 10 * 60e3),
+        userMsg('The client could not make it.', now - 9 * 60e3),
+        charMsg('Kestrel', '"They never can." *She holds out a hand for the parcel.*', now - 8 * 60e3),
+    ]);
+    await setCurrent('Kestrel', 'Kestrel - Night run');
+
     // Groups
     const g = (name, t, text) => charMsg(name, text, t, { original_avatar: avatars[name], force_avatar: `/thumbnail?type=avatar&file=${encodeURIComponent(avatars[name])}` });
     const emberA = String(now - 5000), emberB = String(now - 4000), crew = String(now - 3000);

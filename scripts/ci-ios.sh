@@ -83,6 +83,20 @@ boot() {
     limited 600 xcrun simctl bootstatus "$1" -b
 }
 
+# A freshly booted simulator renders every widget and wallpaper and analyses media first. That took the
+# runner's load to 600, where opening a chat timed out. Waits until the load is ordinary, 12 minutes at most.
+settle() {
+    local cores limit load
+    cores="$(sysctl -n hw.ncpu)"
+    limit=$((cores * 5))
+    for _ in $(seq 1 72); do
+        load="$(sysctl -n vm.loadavg | awk '{ print int($2) }')"
+        [ "$load" -ge "$limit" ] || break
+        sleep 10
+    done
+    step "Load $load on $cores cores, testing starts (waits for less than $limit)"
+}
+
 # Xcode hands TEST_RUNNER_-prefixed variables to the UI tests without the prefix.
 export TEST_RUNNER_ST_SERVER_URL="${ST_SERVER_URL:-}"
 
@@ -152,6 +166,7 @@ STATUS=0
 for family in "${FAMILIES[@]}"; do
     device="$(device_for "$family")"
     boot "$device"
+    settle
     test_on "$family" "$device" 1800 || STATUS=$?
     xcrun simctl shutdown "$device" || true
 done
