@@ -163,6 +163,40 @@
         else delete expressions.byName[name];
     }
 
+    // ---------- Which chat a call is for ----------
+
+    /** Chat switches asked for by the app that are still running. Until they finish, no chat is settled. */
+    let switching = 0;
+    let lastSwitch = Promise.resolve();
+
+    /** Runs one chat switch at a time, so quick taps end on the chat tapped last, and answers with the chat it ended on. */
+    function switchChat(change) {
+        switching++;
+        const run = lastSwitch.then(change).finally(() => { switching--; });
+        lastSwitch = run.catch(() => {});
+        return run.then(chatState);
+    }
+
+    function activeThread() {
+        const c = ctx();
+        return {
+            avatar: c.groupId ? null : (c.characters[c.characterId]?.avatar ?? null),
+            groupId: c.groupId ? String(c.groupId) : null,
+            chatId: c.getCurrentChatId() ?? null,
+        };
+    }
+
+    /**
+     * Calls that act on the open chat name the chat they were made for. The app's screen and this page can
+     * disagree for a moment, and a message must never land in the chat that happens to be open instead.
+     */
+    function requireThread({ avatar = null, groupId = null, chatId = null }) {
+        const active = activeThread();
+        if (switching > 0 || active.avatar !== avatar || active.groupId !== groupId || active.chatId !== chatId) {
+            throw new Error('SillyTavern has a different chat open now, so nothing was changed.');
+        }
+    }
+
     // ---------- Attachments and sending ----------
 
     const pendingAttachments = () => ctx().getPendingFileAttachments().map((file) => ({ name: file.name, size: file.size }));
@@ -179,11 +213,47 @@
         return pendingAttachments();
     }
 
-    /** Sends like SillyTavern's send button. In a group, `speaker` (an avatar) answers instead of the reply order. */
+    /**
+     * Sends like SillyTavern's send button. In a group, `speaker` (an avatar) answers instead of the reply order.
+     * Answers once SillyTavern has taken the text, which it shows by emptying its chat box, and fails if it
+     * leaves the text there. The reply streams on after that.
+     */
     async function send({ text, speaker }) {
         const c = ctx();
+        if (c.isGenerating()) throw new Error('SillyTavern is still writing. Send again when it is done.');
+        const box = document.getElementById('send_textarea');
         const index = speaker && c.groupId ? c.characters.findIndex((ch) => ch.avatar === speaker) : -1;
-        await c.sendChatInput(text, index >= 0 ? { forceChId: index } : {});
+        const sending = c.sendChatInput(text, index >= 0 ? { forceChId: index } : {});
+        // Without text there is nothing to lose: the send goes out with its files or asks for a reply.
+        let taken = !text;
+        if (!taken) {
+            let check;
+            const emptied = new Promise((resolve) => {
+                check = () => {
+                    if (box.value) return;
+                    taken = true;
+                    resolve();
+                };
+                box.addEventListener('input', check);
+            });
+            try {
+                await Promise.race([emptied, sending]);
+            } finally {
+                box.removeEventListener('input', check);
+                taken ||= !box.value;
+                if (!taken) {
+                    // The app keeps the draft, so it doesn't stay behind in SillyTavern's chat box as well.
+                    box.value = '';
+                    box.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+            }
+        }
+        if (!taken) {
+            throw new Error(ctx().onlineStatus === 'no_connection'
+                ? 'SillyTavern has no connection to an AI. Connect one in full SillyTavern, then send again.'
+                : 'SillyTavern didn\'t take the message. It is still here to send again.');
+        }
+        sending.catch((error) => post('notice', { text: String(error?.message ?? error) }));
     }
 
     async function postJSON(path, body) {
@@ -226,6 +296,24 @@
             if (!known || (row.lastDate ?? 0) > (known.lastDate ?? 0)) latest.set(key, row);
         }
         return [...latest.values()].sort((a, b) => (b.lastDate ?? 0) - (a.lastDate ?? 0));
+    }
+
+    /**
+     * The chats whose messages contain the query, latest first, with the passage that matched. SillyTavern
+     * also finds chats by file name; those show their last message.
+     */
+    async function searchChats({ query }) {
+        const rows = await postJSON('/api/chats/search', { query, all: true, max: 50 });
+        return (rows ?? []).filter((info) => info.avatar || info.group).map((info) => {
+            const row = chatRow(info);
+            return {
+                fileName: row.fileName,
+                characterAvatar: info.group ? null : info.avatar,
+                groupId: info.group ? String(info.group) : null,
+                passage: stripHtml(info.match_message ?? info.preview_message ?? ''),
+                lastDate: row.lastDate,
+            };
+        });
     }
 
     async function characterChats({ avatar }) {
@@ -368,30 +456,39 @@
 
     // ---------- Actions ----------
 
-    async function openChat({ avatar, groupId, chat }) {
-        const c = ctx();
+    const openChat = (args) => switchChat(() => selectChat(args));
+    const newChat = (args) => switchChat(() => startChat(args));
+
+    async function selectChat({ avatar = null, groupId = null, chat = null }) {
+        const isThere = () => {
+            const active = activeThread();
+            return active.avatar === avatar && active.groupId === groupId && (!chat || active.chatId === chat);
+        };
+        if (isThere()) return;
+        if (!groupId && !ctx().characters.some((ch) => ch.avatar === avatar)) throw new Error('That character is no longer on the server.');
+        // SillyTavern doesn't switch away from a chat it is writing in.
+        if (ctx().isGenerating()) throw new Error('SillyTavern is still writing in the open chat. Wait for it or stop it, then open this one.');
         if (groupId) {
             // openGroupChat only switches chats within the selected group, so select the group first.
-            if (String(c.groupId) !== String(groupId)) {
+            if (activeThread().groupId !== groupId) {
                 const { openGroupById } = await load('scripts/group-chats.js');
                 await openGroupById(groupId);
             }
-            if (chat && ctx().getCurrentChatId() !== chat) {
-                await ctx().openGroupChat(groupId, chat);
+            if (chat && !isThere()) await ctx().openGroupChat(groupId, chat);
+        } else {
+            if (activeThread().avatar !== avatar) {
+                await ctx().selectCharacterById(ctx().characters.findIndex((ch) => ch.avatar === avatar), { switchMenu: false });
             }
-            return;
+            if (chat && !isThere()) await ctx().openCharacterChat(chat);
         }
-        const index = c.characters.findIndex((ch) => ch.avatar === avatar);
-        if (index < 0) throw new Error('That character is no longer on the server.');
-        if (String(c.characterId) !== String(index) || c.groupId) {
-            await c.selectCharacterById(index, { switchMenu: false });
-        }
-        if (chat && ctx().getCurrentChatId() !== chat) {
-            await ctx().openCharacterChat(chat);
-        }
+        if (!isThere()) throw new Error('SillyTavern didn\'t open that chat. It may still be saving the last one.');
     }
 
-    async function newChat({ greeting }) {
+    /** A new chat with this character or group, which is selected first if another one is open. */
+    async function startChat({ avatar = null, groupId = null, greeting }) {
+        const active = activeThread();
+        if (active.avatar !== avatar || active.groupId !== groupId) await selectChat({ avatar, groupId });
+        if (ctx().isGenerating()) throw new Error('SillyTavern is still writing. Wait for it or stop it, then start a new chat.');
         const { doNewChat } = await load('script.js');
         await doNewChat({ deleteCurrentChat: false });
         // Alternate greetings are the opener's swipes; start on the chosen one.
@@ -410,37 +507,102 @@
 
     /** Keeps the transcript's text clear of the native header and bottom band floating over it. */
     function setInsets({ top, bottom }) {
+        keepReadingPosition(() => {
+            document.documentElement.style.setProperty('--st-companion-top', `${Number(top) || 0}px`);
+            document.documentElement.style.setProperty('--st-companion-bottom', `${Number(bottom) || 0}px`);
+        });
+    }
+
+    /**
+     * Changes the page's layout without moving what is being read: the end of the chat stays in view if it
+     * was, and otherwise the first visible message stays where it is under the header.
+     */
+    function keepReadingPosition(change) {
         const chat = document.getElementById('chat');
-        const atBottom = chat ? chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40 : false;
-        document.documentElement.style.setProperty('--st-companion-top', `${Number(top) || 0}px`);
-        document.documentElement.style.setProperty('--st-companion-bottom', `${Number(bottom) || 0}px`);
-        if (atBottom) ctx().scrollChatToBottom?.();
+        if (!chat) return void change();
+        const visibleTop = () => chat.getBoundingClientRect().top
+            + (document.body.classList.contains('st-companion') ? parseFloat(document.documentElement.style.getPropertyValue('--st-companion-top')) || 0 : 0);
+        const atEnd = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
+        const top = visibleTop();
+        const reading = atEnd ? null : [...chat.querySelectorAll('.mes')].find((mes) => mes.getBoundingClientRect().bottom > top);
+        const offset = reading ? reading.getBoundingClientRect().top - top : 0;
+        const height = chat.offsetHeight;
+        const restore = () => {
+            if (atEnd) chat.scrollTop = chat.scrollHeight;
+            else if (reading) chat.scrollTop += reading.getBoundingClientRect().top - visibleTop() - offset;
+        };
+        change();
+        restore();
+        if (chat.offsetHeight === height) return;
+        // SillyTavern moves the chat by any change of its height, in a resize observer that runs before the
+        // next frame. Observers run in the order they were made, so this one has the last word in that frame.
+        const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            restore();
+        });
+        observer.observe(chat);
+    }
+
+    // ---------- Messages ----------
+
+    /**
+     * Messages the app has a menu or an undo open for. The app refers to them by number rather than by index:
+     * indexes shift when another message is deleted, so an action looks its own message up again when it runs.
+     */
+    const held = new Map();
+    let lastRef = 0;
+
+    function holdMessage(message) {
+        const ref = ++lastRef;
+        held.set(ref, { message, text: message.mes, chatId: ctx().getCurrentChatId() });
+        if (held.size > 8) held.delete(held.keys().next().value);
+        return ref;
+    }
+
+    function indexOfHeld(ref) {
+        const entry = held.get(ref);
+        const index = entry && entry.chatId === ctx().getCurrentChatId() ? ctx().chat.indexOf(entry.message) : -1;
+        if (index < 0) throw new Error('That message is no longer in the open chat.');
+        return index;
     }
 
     /** Hides a message while the app offers undo; the delete itself runs only once undo expires. */
-    function setPendingDelete({ index, pending }) {
-        document.querySelector(`#chat .mes[mesid="${index}"]`)?.classList.toggle('st-companion-pending-delete', !!pending);
+    function startDelete({ ref }) {
+        document.querySelector(`#chat .mes[mesid="${indexOfHeld(ref)}"]`)?.classList.add('st-companion-pending-delete');
     }
 
-    async function messageAction({ action, index }) {
-        const c = ctx();
+    function cancelDelete() {
+        document.querySelectorAll('#chat .st-companion-pending-delete').forEach((mes) => mes.classList.remove('st-companion-pending-delete'));
+    }
+
+    /** Deletes the message undo was offered for, and only that one: if it is gone or was changed, it shows again instead. */
+    async function finishDelete({ ref }) {
+        cancelDelete();
+        const index = indexOfHeld(ref);
+        if (ctx().chat[index].mes !== held.get(ref).text) throw new Error('The message changed in the meantime, so it wasn\'t deleted.');
+        await ctx().deleteMessage(index, undefined, false);
+    }
+
+    async function messageAction({ action, ref }) {
+        const index = indexOfHeld(ref);
         switch (action) {
             case 'branch': return void await slash(`/branch-create ${index}`);
             case 'checkpoint': return void await slash(`/checkpoint-create mesId=${index}`);
             case 'hide': return void await slash(`/hide ${index}`);
             case 'unhide': return void await slash(`/unhide ${index}`);
-            case 'delete': return void await c.deleteMessage(index, undefined, false);
             case 'openInSillyTavern':
                 setPresentation({ mode: 'full' });
+                // Once the reading position is settled in the new layout, show the message itself.
+                await new Promise((resolve) => setTimeout(resolve, 50));
                 document.querySelector(`#chat .mes[mesid="${index}"]`)?.scrollIntoView({ block: 'center' });
                 return;
             default: throw new Error(`Unknown message action ${action}`);
         }
     }
 
-    function editMessage({ index }) {
+    function editMessage({ ref }) {
         // SillyTavern edits messages in place; its own editor opens right in this transcript.
-        const button = document.querySelector(`#chat .mes[mesid="${index}"] .mes_edit`);
+        const button = document.querySelector(`#chat .mes[mesid="${indexOfHeld(ref)}"] .mes_edit`);
         if (!button) throw new Error('That message isn\'t loaded in the chat.');
         button.click();
     }
@@ -472,6 +634,7 @@
         const current = ctx().getCurrentChatId();
         if (!current) throw new Error('No chat is open.');
         await ctx().renameChat(current, name);
+        return chatState();
     }
 
     async function deleteChat({ avatar, groupId, chat }) {
@@ -506,19 +669,20 @@
     function setPresentation({ mode, panel, options: next }) {
         if (next) options = next;
         const companion = mode !== 'full';
-        document.body.classList.toggle('st-companion', companion);
-        document.body.classList.toggle('st-companion-full', !companion);
-        document.body.classList.toggle('st-companion-avatars', !!options.avatars);
-        document.body.classList.toggle('st-companion-plain-quotes', options.quotes === false);
-        document.body.classList.toggle('st-companion-ios', options.look === 'system');
-        document.body.classList.toggle('st-companion-dark', !!options.dark);
+        keepReadingPosition(() => {
+            document.body.classList.toggle('st-companion', companion);
+            document.body.classList.toggle('st-companion-full', !companion);
+            document.body.classList.toggle('st-companion-avatars', !!options.avatars);
+            document.body.classList.toggle('st-companion-plain-quotes', options.quotes === false);
+            document.body.classList.toggle('st-companion-ios', options.look === 'system');
+            document.body.classList.toggle('st-companion-dark', !!options.dark);
+        });
         if (!companion && panel && PANELS[panel]) {
             const toggle = document.querySelector(PANELS[panel]);
             const drawer = toggle?.closest('.drawer');
             const isOpen = drawer?.querySelector('.drawer-content')?.classList.contains('openDrawer');
             if (toggle && !isOpen) toggle.click();
         }
-        if (companion) ctx().scrollChatToBottom?.();
     }
 
     // Long-press on a message asks the app for its native message menu.
@@ -539,7 +703,7 @@
                 if (!message) return;
                 post('messageMenu', {
                     // A message hidden from the prompt keeps its speaker and gets is_system; a true system message has an extra.type.
-                    index, isUser: !!message.is_user, isSystem: !!message.extra?.type,
+                    ref: holdMessage(message), isUser: !!message.is_user, isSystem: !!message.extra?.type,
                     isHidden: !!message.is_system && !message.extra?.type,
                     text: String(message.mes ?? ''),
                 });
@@ -581,14 +745,14 @@
     // ---------- Calls from the app ----------
 
     const METHODS = {
-        ping, snapshot, recentChats, characterChats, groupChats, sprites, quickReplies, commands, macros, aiConfig,
+        ping, snapshot, recentChats, searchChats, characterChats, groupChats, sprites, quickReplies, commands, macros, aiConfig,
         chatState: async () => chatState(),
         openChat, newChat,
         send, attachFiles,
         clearAttachments: () => { ctx().clearPendingFileAttachments(); return pendingAttachments(); },
         stop: () => ctx().stopGeneration(),
         swipe: ({ direction }) => (direction === 'left' ? ctx().swipe.left(null) : ctx().swipe.right(null)),
-        newSwipe, setPendingDelete, setInsets,
+        newSwipe, startDelete, cancelDelete, finishDelete, setInsets,
         runQuickReply: ({ set, id }) => window.quickReplyApi.executeQuickReply(set, Number(id)),
         setQuickReplyPinned,
         messageAction, editMessage, setFavourite, setPersona,
@@ -603,6 +767,7 @@
         try {
             const fn = METHODS[method];
             if (!fn) throw new Error(`Unknown call ${method}`);
+            if (args?.thread) requireThread(args.thread);
             const value = await fn(args ?? {});
             return JSON.stringify({ ok: true, value: value === undefined ? null : value });
         } catch (error) {
@@ -681,6 +846,8 @@
     // full SillyTavern for it instead of waiting on a loading screen.
     let started = false;
     let setupShown = false;
+    // Says that the page is still loading, so the app gives up only on a page that has gone quiet.
+    const alive = setInterval(() => post('loading', {}), 3000);
     const wait = setInterval(() => {
         if (!setupShown && document.querySelector('dialog .onboarding')) {
             setupShown = true;
@@ -691,6 +858,7 @@
         const { eventSource, eventTypes } = ctx();
         eventSource.on(eventTypes.APP_READY, () => {
             clearInterval(wait);
+            clearInterval(alive);
             start().catch((error) => post('unsupported', { version: null, missing: [String(error?.message ?? error)] }));
         });
     }, 100);

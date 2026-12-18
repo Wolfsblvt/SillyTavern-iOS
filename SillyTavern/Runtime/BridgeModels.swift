@@ -66,6 +66,39 @@ enum STSubject: Hashable, Sendable {
     }
 }
 
+/// One chat of one character or group. Everything that changes a chat names the one it is for, so the
+/// page can refuse when it has another one open.
+struct STThread: Hashable, Sendable {
+    var subject: STSubject
+    var chatId: String
+
+    /// The adapter's `thread` argument.
+    var arguments: [String: Any] {
+        switch subject {
+        case .character(let avatar): ["avatar": avatar, "chatId": chatId]
+        case .group(let id): ["groupId": id, "chatId": chatId]
+        }
+    }
+}
+
+/// A chat whose messages contain what the user searched for.
+struct STChatMatch: Decodable, Identifiable, Hashable, Sendable {
+    var fileName: String
+    var characterAvatar: String?
+    var groupId: String?
+    /// The text around the match.
+    var passage: String
+    var lastDate: Double?
+
+    var id: String { "\(subject?.key ?? ""):\(fileName)" }
+
+    var subject: STSubject? {
+        if let groupId { return .group(groupId) }
+        if let characterAvatar { return .character(characterAvatar) }
+        return nil
+    }
+}
+
 /// One row of the Chats home: the latest conversation of one character or group.
 struct STRecentChat: Decodable, Identifiable, Hashable, Sendable {
     var fileName: String
@@ -152,6 +185,11 @@ struct STChatState: Decodable, Equatable, Sendable {
         if let characterAvatar { return .character(characterAvatar) }
         return nil
     }
+
+    var thread: STThread? {
+        guard let subject, let chatId else { return nil }
+        return STThread(subject: subject, chatId: chatId)
+    }
 }
 
 struct STLastMessage: Decodable, Equatable, Sendable {
@@ -215,7 +253,8 @@ struct STConnectionProfile: Decodable, Identifiable, Hashable, Sendable {
 
 /// A long-press on a message in the transcript.
 struct STMessageMenuRequest: Decodable, Equatable, Sendable {
-    var index: Int
+    /// The adapter's number for this message. It stays with the message when others are deleted.
+    var ref: Int
     var isUser: Bool
     var isSystem: Bool
     var isHidden: Bool

@@ -40,6 +40,12 @@ final class AppModel {
         start(profile)
     }
 
+    /// Takes a server off the list, and its saved password out of the Keychain.
+    func forget(_ profile: ServerProfile) {
+        servers.remove(profile.id)
+        CredentialStore().removeBasicAuth(for: profile.id)
+    }
+
     /// Back to the connection screen without forgetting the server or its session.
     func leaveServer() {
         runtime?.disconnect()

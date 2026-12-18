@@ -44,6 +44,14 @@ final class Navigator {
         path.append(route)
     }
 
+    /// Keeps the chat screen on the chat SillyTavern really has open: after full SillyTavern, a command or a
+    /// refused switch it can be another one, or none.
+    func follow(_ subject: STSubject?) {
+        guard let shown = openChatSubject, shown != subject else { return }
+        path.removeLast()
+        if let subject { path.append(.chat(subject)) }
+    }
+
     /// The chat screen currently on top, if any.
     var openChatSubject: STSubject? {
         if case .chat(let subject) = path.last { return subject }

@@ -27,6 +27,18 @@ struct NavigationAndSettingsTests {
         #expect(navigator.chatsPath.isEmpty)
     }
 
+    @Test func chatScreenFollowsTheChatSillyTavernHasOpen() {
+        let navigator = Navigator()
+        navigator.follow(.character("Tomo.png"))
+        #expect(navigator.path.isEmpty)
+        navigator.show(.profile(.character("Mirelle.png")))
+        navigator.show(.chat(.character("Mirelle.png")))
+        navigator.follow(.group("3"))
+        #expect(navigator.path == [.profile(.character("Mirelle.png")), .chat(.group("3"))])
+        navigator.follow(nil)
+        #expect(navigator.path == [.profile(.character("Mirelle.png"))])
+    }
+
     @Test func settingsPersistAndReachThePage() throws {
         let defaults = try #require(UserDefaults(suiteName: "AppSettingsTests-\(UUID().uuidString)"))
         let settings = AppSettings(defaults: defaults)

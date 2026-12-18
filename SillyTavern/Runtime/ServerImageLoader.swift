@@ -4,25 +4,39 @@ import WebKit
 
 /// Loads images (avatars, thumbnails, backgrounds) from the connected server with the page's own
 /// session, so servers behind accounts or basic auth serve them to native views too.
+///
+/// The page's cookies go into this loader's own cookie jar and the password is only given in answer to
+/// the server's challenge, so URLSession applies the rules on where each may be sent.
 @MainActor
 final class ServerImageLoader {
     private let baseURL: URL
     private let dataStore: WKWebsiteDataStore
     private let session: URLSession
+    private let cookies: HTTPCookieStorage?
+    private let responses: URLCache
     private let cache = NSCache<NSURL, UIImage>()
     private var inFlight: [URL: Task<UIImage?, Never>] = [:]
-    /// Set when the user signed in to HTTP basic auth, so native image requests carry it as well.
-    var basicAuthorization: String?
+    /// Set when the user signed in to HTTP basic auth, so native image requests can answer it as well.
+    var basicAuth: BasicAuthCredential?
 
     init(baseURL: URL, dataStore: WKWebsiteDataStore) {
         self.baseURL = baseURL
         self.dataStore = dataStore
-        let configuration = URLSessionConfiguration.default
-        configuration.httpCookieAcceptPolicy = .never
-        configuration.httpShouldSetCookies = false
+        // Cookies and credentials of an ephemeral session live in memory, apart from every other server's.
+        let configuration = URLSessionConfiguration.ephemeral
+        cookies = configuration.httpCookieStorage
+        responses = Self.responseCache(for: dataStore.identifier)
+        configuration.urlCache = responses
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         session = URLSession(configuration: configuration)
         cache.countLimit = 300
+    }
+
+    /// Images on disk, one folder per saved server, so the lists have their avatars at the next launch.
+    private static func responseCache(for server: UUID?) -> URLCache {
+        guard let server else { return URLCache(memoryCapacity: 16 << 20, diskCapacity: 0) }
+        let folder = URL.cachesDirectory.appending(path: "ServerImages/\(server.uuidString)", directoryHint: .isDirectory)
+        return URLCache(memoryCapacity: 16 << 20, diskCapacity: 128 << 20, directory: folder)
     }
 
     /// Resolves a server-relative path such as `/thumbnail?type=avatar&file=x.png`.
@@ -80,22 +94,53 @@ final class ServerImageLoader {
 
     func clear() {
         cache.removeAllObjects()
+        responses.removeAllCachedResponses()
     }
 
     private func fetch(_ url: URL) async -> UIImage? {
-        var request = URLRequest(url: url)
-        let cookies = await dataStore.httpCookieStore.allCookies().filter { cookie in
-            url.host()?.hasSuffix(cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: "."))) ?? false
-        }
-        for (field, value) in HTTPCookie.requestHeaderFields(with: cookies) {
-            request.setValue(value, forHTTPHeaderField: field)
-        }
-        if let basicAuthorization {
-            request.setValue(basicAuthorization, forHTTPHeaderField: "Authorization")
-        }
-        guard let (data, response) = try? await session.data(for: request),
+        await copyCookies()
+        let delegate = ImageRequestDelegate(server: baseURL, credential: basicAuth)
+        guard let (data, response) = try? await session.data(for: URLRequest(url: url), delegate: delegate),
               let http = response as? HTTPURLResponse, http.statusCode == 200 else { return nil }
         return UIImage(data: data)
+    }
+
+    /// Brings the loader's cookie jar up to date with the page's, including cookies that are gone there.
+    private func copyCookies() async {
+        guard let cookies else { return }
+        let current = await dataStore.httpCookieStore.allCookies()
+        for old in cookies.cookies ?? [] where !current.contains(where: { $0.name == old.name && $0.domain == old.domain && $0.path == old.path }) {
+            cookies.deleteCookie(old)
+        }
+        for cookie in current { cookies.setCookie(cookie) }
+    }
+}
+
+/// Keeps an image request on its server: the password answers only that server's own challenge, and a
+/// redirect elsewhere, such as to a sign-in page, isn't followed.
+final class ImageRequestDelegate: NSObject, URLSessionTaskDelegate {
+    private let server: URL
+    private let credential: BasicAuthCredential?
+
+    init(server: URL, credential: BasicAuthCredential?) {
+        self.server = server
+        self.credential = credential
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        let space = challenge.protectionSpace
+        guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest].contains(space.authenticationMethod) else {
+            return (.performDefaultHandling, nil)
+        }
+        guard challenge.previousFailureCount == 0, let credential, credential.answers(space, of: server) else {
+            return (.rejectProtectionSpace, nil)
+        }
+        return (.useCredential, URLCredential(user: credential.user, password: credential.password, persistence: .forSession))
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+        guard let url = request.url, ServerAddress.sameOrigin(url, server) else { return nil }
+        return request
     }
 }
 

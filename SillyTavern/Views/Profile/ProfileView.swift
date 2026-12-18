@@ -232,10 +232,7 @@ struct ProfileView: View {
     }
 
     private func startNewChat(greeting: Int?) {
-        Task {
-            await runtime.open(subject)
-            await runtime.newChat(greeting: greeting)
-        }
+        Task { await runtime.newChat(with: subject, greeting: greeting) }
         navigator.show(.chat(subject))
     }
 

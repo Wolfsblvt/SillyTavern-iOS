@@ -99,9 +99,12 @@ private struct ChatsResults: View {
     let query: String
     @Environment(STRuntime.self) private var runtime
     @Environment(\.palette) private var palette
+    /// The chats whose messages matched, and the search they belong to.
+    @State private var found: (query: String, matches: [STChatMatch]?)?
 
     var body: some View {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let matches = found?.query == q ? found?.matches ?? [] : []
         let rows = runtime.recentChats.filter { chat in
             guard let subject = chat.subject else { return false }
             return q.isEmpty || runtime.name(of: subject).lowercased().contains(q)
@@ -113,26 +116,108 @@ private struct ChatsResults: View {
                 if q.isEmpty {
                     FavouritesStrip()
                 }
-                if rows.isEmpty {
-                    Text(q.isEmpty
-                         ? "No chats yet. Pick someone in the Library to start one."
-                         : "Nothing matches “\(query)”. Search looks at character and group names.")
+                if rows.isEmpty && matches.isEmpty {
+                    Text(emptyText(q))
                         .font(palette.font(.body))
                         .foregroundStyle(palette.secondary)
                         .padding(.vertical, 24)
                         .frame(maxWidth: .infinity)
                         .multilineTextAlignment(.center)
                 } else {
-                    LazyVStack(spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(rows) { chat in
                             if let subject = chat.subject {
                                 ChatRow(chat: chat, subject: subject)
+                            }
+                        }
+                        if !matches.isEmpty {
+                            Text("In messages")
+                                .font(palette.font(.section))
+                                .padding(.top, rows.isEmpty ? 0 : 16)
+                                .padding(.bottom, 4)
+                                .accessibilityAddTraits(.isHeader)
+                            ForEach(matches) { match in
+                                if let subject = match.subject {
+                                    MatchRow(match: match, subject: subject, query: q)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        .task(id: q) {
+            guard !q.isEmpty else { return }
+            // Wait for a pause in typing; SillyTavern reads every chat file for a search.
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            let matches = await runtime.searchChats(q)
+            if !Task.isCancelled { found = (q, matches) }
+        }
+    }
+
+    private func emptyText(_ q: String) -> String {
+        if q.isEmpty { return "No chats yet. Pick someone in the Library to start one." }
+        guard let found, found.query == q else { return "Searching messages…" }
+        return found.matches == nil
+            ? "No name matches “\(query)”. The messages couldn’t be searched."
+            : "Nothing matches “\(query)” in names or messages."
+    }
+}
+
+/// A chat with the passage that matched, which may be an older chat than the character's latest.
+private struct MatchRow: View {
+    let match: STChatMatch
+    let subject: STSubject
+    let query: String
+    @Environment(STRuntime.self) private var runtime
+    @Environment(Navigator.self) private var navigator
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        let name = runtime.name(of: subject)
+        Button {
+            Task { await runtime.open(subject, chatFile: match.fileName) }
+            navigator.show(.chat(subject), fromList: true)
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                AvatarView(url: runtime.avatarURL(of: subject), loader: runtime.images, name: name, width: 40)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(name).font(palette.font(.speaker)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(RelativeTime.short(match.lastDate))
+                            .font(palette.font(.meta))
+                            .foregroundStyle(palette.tertiary)
+                    }
+                    Text(passage)
+                        .font(palette.font(.body))
+                        .foregroundStyle(palette.secondary)
+                        .lineLimit(3)
+                }
+            }
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("message-match")
+    }
+
+    /// The passage with the searched words picked out.
+    private var passage: AttributedString {
+        var result = AttributedString()
+        var rest = match.passage[...]
+        let words = query.split(separator: " ")
+        while let range = words.compactMap({ rest.range(of: $0, options: .caseInsensitive) }).min(by: { $0.lowerBound < $1.lowerBound }) {
+            result += AttributedString(rest[..<range.lowerBound])
+            var word = AttributedString(rest[range])
+            word.foregroundColor = palette.text
+            word.inlinePresentationIntent = .stronglyEmphasized
+            result += word
+            rest = rest[range.upperBound...]
+        }
+        return result + AttributedString(rest)
     }
 }
 
@@ -231,10 +316,7 @@ private struct ChatRow: View {
                 }
             }
             Button("New chat", systemImage: "plus") {
-                Task {
-                    await runtime.open(subject)
-                    await runtime.newChat()
-                }
+                Task { await runtime.newChat(with: subject) }
                 navigator.show(.chat(subject), fromList: true)
             }
             Button("Profile", systemImage: "person.crop.rectangle") {

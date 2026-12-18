@@ -90,6 +90,14 @@ private struct ConnectedRoot: View {
         .onChange(of: sizeClass, initial: true) { _, size in
             navigator.wide = size == .regular
         }
+        .onChange(of: OpenChat(subject: runtime.chat.subject, isSettled: runtime.isSettled)) { _, open in
+            if open.isSettled { navigator.follow(open.subject) }
+        }
+    }
+
+    private struct OpenChat: Equatable {
+        var subject: STSubject?
+        var isSettled: Bool
     }
 
     @ViewBuilder private var content: some View {

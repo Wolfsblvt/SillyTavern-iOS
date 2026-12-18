@@ -14,16 +14,19 @@ final class ServerStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        if let data = defaults.data(forKey: Self.serversKey),
-           let decoded = try? JSONDecoder().decode([ServerProfile].self, from: data) {
-            servers = decoded
-        } else {
-            servers = []
+        let saved = defaults.data(forKey: Self.serversKey)
+            .flatMap { try? JSONDecoder().decode([ServerProfile].self, from: $0) } ?? []
+        servers = saved.map { server in
+            var server = server
+            server.url = ServerAddress.withoutCredentials(server.url)
+            return server
         }
         activeID = defaults.string(forKey: Self.activeKey).flatMap(UUID.init(uuidString:))
         if let activeID, !servers.contains(where: { $0.id == activeID }) {
             self.activeID = servers.first?.id
         }
+        // Early builds could save a password as part of an address. Don't leave it on disk.
+        if servers != saved { save() }
     }
 
     var active: ServerProfile? {

@@ -54,7 +54,7 @@ struct ConnectView: View {
                             }
                             .contextMenu {
                                 Button("Remove", systemImage: "trash", role: .destructive) {
-                                    model.servers.remove(server.id)
+                                    model.forget(server)
                                 }
                             }
                         }
@@ -87,6 +87,7 @@ struct ConnectView: View {
             self.error = switch error {
             case .empty: "Enter the address of your SillyTavern server."
             case .unsupportedScheme: "The address has to start with http:// or https://."
+            case .containsCredentials: "Leave the user name and password out of the address. The app asks for them when it connects."
             case .invalid: "That doesn't look like a server address."
             }
         }

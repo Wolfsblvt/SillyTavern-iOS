@@ -1,13 +1,16 @@
 import Foundation
 import Security
 
-/// HTTP basic-auth credentials for one server.
+/// HTTP basic-auth credentials for one server, and the realm they were entered for.
 struct BasicAuthCredential: Codable, Equatable, Sendable {
     var user: String
     var password: String
+    var realm: String?
 
-    var headerValue: String {
-        "Basic " + Data("\(user):\(password)".utf8).base64EncodedString()
+    /// Whether these answer a challenge: the same scheme, host, port and realm they were entered for.
+    /// Another service on the same machine, or the same server over plain HTTP, asks for its own.
+    func answers(_ space: URLProtectionSpace, of server: URL) -> Bool {
+        ServerOrigin(space) == ServerOrigin(server) && space.realm == realm
     }
 }
 

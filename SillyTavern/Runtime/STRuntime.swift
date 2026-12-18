@@ -79,8 +79,14 @@ final class STRuntime: NSObject {
     private(set) var background: URL?
     /// A message deletion waiting out its undo window.
     private(set) var pendingDelete: PendingDelete?
-    /// The character or group the app last asked SillyTavern to open, before its chat event arrives.
+    /// The character or group the app is asking SillyTavern to open, until it answers.
     private(set) var requestedSubject: STSubject?
+    /// Chat switches under way. Until they are done, no chat counts as open.
+    private var switches = 0
+    /// What the user has typed and not sent, for each chat, for as long as the app runs.
+    var drafts: [STThread: String] = [:]
+    /// A message is on its way and SillyTavern hasn't taken it yet.
+    private(set) var sending = false
     /// In a group, the member (by avatar) who answers the user's next messages; nil leaves it to the
     /// group's reply order. It holds until changed or another chat opens.
     var nextSpeaker: String?
@@ -93,16 +99,37 @@ final class STRuntime: NSObject {
         didSet { if phase.showsSession { setPresentation(presentation) } }
     }
 
-    var bridge: STBridge { STBridge(webView: webView) }
+    /// Calls reach the page only while it is this server's SillyTavern and has reported ready.
+    var bridge: STBridge {
+        STBridge(webView: webView, origin: pageIsReady && pendingNavigation == nil ? origin.serialized : nil)
+    }
+
+    /// The chat shown for a character or group, or nil while SillyTavern is still opening it or has
+    /// another one open.
+    func openThread(of subject: STSubject) -> STThread? {
+        guard !isSwitching, let thread = chat.thread, thread.subject == subject else { return nil }
+        return thread
+    }
+
+    private var isSwitching: Bool { switches > 0 || reopenAfterLoad != nil }
+
+    /// The page shows the chat it means to show, so the app's chat screen can follow it.
+    var isSettled: Bool { phase == .ready && presentation == .companion && !isSwitching }
 
     struct PendingDelete: Equatable {
-        let index: Int
-        let chatId: String?
+        let ref: Int
     }
 
     private var readyTimeout: Task<Void, Never>?
+    /// When the page that is loading now has to be ready, however lively it is.
+    private var readyDeadline = ContinuousClock.now
     private var deleteCommit: Task<Void, Never>?
     private let credentials: CredentialStore
+    private let origin: ServerOrigin
+    /// The document on screen reported ready. A new document has to do that for itself.
+    private var pageIsReady = false
+    /// A load that hasn't replaced the document on screen yet.
+    private var pendingNavigation: WKNavigation?
     private let network = NWPathMonitor()
     private var offlineRetry: Task<Void, Never>?
     /// The page has to be loaded again before it can answer: its process ended, or a reload failed.
@@ -113,6 +140,7 @@ final class STRuntime: NSObject {
     init(profile: ServerProfile, credentials: CredentialStore = CredentialStore()) {
         self.profile = profile
         self.credentials = credentials
+        self.origin = ServerOrigin(profile.url)
 
         let configuration = WKWebViewConfiguration()
         // One isolated website data store per server, so sessions never mix.
@@ -145,9 +173,7 @@ final class STRuntime: NSObject {
         controller.add(WeakMessageHandler(self), contentWorld: .page, name: CompanionScripts.handlerName)
         webView.navigationDelegate = self
         webView.uiDelegate = self
-        if let saved = credentials.basicAuth(for: profile.id) {
-            images.basicAuthorization = saved.headerValue
-        }
+        images.basicAuth = credentials.basicAuth(for: profile.id)
         network.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
             Task { @MainActor in self?.networkChanged(satisfied: satisfied) }
@@ -165,9 +191,7 @@ final class STRuntime: NSObject {
 
     /// Loads the page again. The chat that was open opens again once SillyTavern is ready.
     func reconnect() {
-        if reopenAfterLoad == nil, let subject = chat.subject {
-            reopenAfterLoad = (subject, chat.chatId)
-        }
+        rememberOpenChat()
         phase = snapshot == nil ? .loading : .reconnecting
         if webView.url == nil {
             webView.load(URLRequest(url: profile.url))
@@ -175,6 +199,12 @@ final class STRuntime: NSObject {
             webView.reload()
         }
         armReadyTimeout()
+    }
+
+    private func rememberOpenChat() {
+        if reopenAfterLoad == nil, let subject = chat.subject {
+            reopenAfterLoad = (subject, chat.chatId)
+        }
     }
 
     func disconnect() {
@@ -206,6 +236,8 @@ final class STRuntime: NSObject {
             } else {
                 goOffline()
             }
+        } catch STBridgeError.notReady where pendingNavigation != nil {
+            // It is already loading again.
         } catch {
             // The page no longer answers at all.
             pageNeedsLoad = true
@@ -247,10 +279,14 @@ final class STRuntime: NSObject {
         images.clear()
     }
 
-    private func armReadyTimeout() {
+    /// Gives up on a page that shows no sign of life for 45 seconds, or isn't ready after three minutes.
+    /// SillyTavern itself can need longer than 45 seconds on a slow connection or device.
+    private func armReadyTimeout(stillLoading: Bool = false) {
         readyTimeout?.cancel()
+        if !stillLoading { readyDeadline = .now + .seconds(180) }
+        let end = min(.now + .seconds(45), readyDeadline)
         readyTimeout = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(45))
+            try? await Task.sleep(until: end)
             guard let self, !Task.isCancelled else { return }
             guard self.phase == .loading || self.phase == .reconnecting else { return }
             if self.snapshot != nil {
@@ -295,14 +331,25 @@ final class STRuntime: NSObject {
             readyTimeout?.cancel()
             offlineRetry?.cancel()
             pageNeedsLoad = false
+            pageIsReady = true
+            forgetHeldMessages()
             apply(snapshot: envelope.payload)
             if phase == .setup { presentation = .companion }
             phase = .ready
             setPresentation(presentation)
             Task { await refreshAll() }
             if let reopen = reopenAfterLoad {
-                reopenAfterLoad = nil
-                Task { await open(reopen.subject, chatFile: reopen.chatId) }
+                Task {
+                    await open(reopen.subject, chatFile: reopen.chatId)
+                    reopenAfterLoad = nil
+                }
+            }
+        case "loading":
+            if phase == .loading || phase == .reconnecting { armReadyTimeout(stillLoading: true) }
+        case "notice":
+            struct Notice: Decodable, Sendable { var text: String }
+            if let envelope = try? decoder.decode(STBridgeEnvelope<Notice>.self, from: data) {
+                notice = envelope.payload.text
             }
         case "setup":
             readyTimeout?.cancel()
@@ -328,12 +375,7 @@ final class STRuntime: NSObject {
             }
         case "chat":
             if let envelope = try? decoder.decode(STBridgeEnvelope<STChatState>.self, from: data) {
-                let changedChat = envelope.payload.chatId != chat.chatId
-                chat = envelope.payload
-                if changedChat {
-                    nextSpeaker = nil
-                    Task { await refreshQuickReplies() }
-                }
+                apply(chat: envelope.payload)
             }
         case "recentChanged":
             Task { await refreshRecentChats() }
@@ -351,6 +393,26 @@ final class STRuntime: NSObject {
             presentation = .companion
         default:
             break
+        }
+    }
+
+    private func apply(chat state: STChatState) {
+        let changedChat = state.thread != chat.thread
+        chat = state
+        if changedChat {
+            nextSpeaker = nil
+            messageMenu = nil
+            Task { await refreshQuickReplies() }
+        }
+    }
+
+    /// The adapter's message numbers start over with every page load.
+    private func forgetHeldMessages() {
+        messageMenu = nil
+        deleteCommit?.cancel()
+        if pendingDelete != nil {
+            pendingDelete = nil
+            notice = "SillyTavern loaded again before the message was deleted, so it is still there."
         }
     }
 
@@ -396,6 +458,11 @@ final class STRuntime: NSObject {
 
     func refreshAIConfig() async {
         if let value = try? await bridge.call("aiConfig", as: STAIConfig.self) { aiConfig = value }
+    }
+
+    /// Chats whose messages contain the query, latest first, or nil when the search failed.
+    func searchChats(_ query: String) async -> [STChatMatch]? {
+        try? await bridge.call("searchChats", ["query": query], as: [STChatMatch].self)
     }
 
     func chats(of subject: STSubject) async -> [STChatFile] {
@@ -456,58 +523,94 @@ final class STRuntime: NSObject {
         }
     }
 
+    /// Runs a bridge action that belongs to the chat on screen. The page refuses it if it has another one open.
+    private func performInChat(_ method: String, _ args: [String: Any] = [:]) async {
+        guard let thread = chat.thread else { return }
+        await perform(method, args.merging(["thread": thread.arguments]) { own, _ in own })
+    }
+
     func open(_ subject: STSubject, chatFile: String? = nil) async {
-        requestedSubject = subject
-        await commitPendingDelete()
-        var args: [String: Any] = [:]
-        switch subject {
-        case .character(let avatar): args["avatar"] = avatar
-        case .group(let id): args["groupId"] = id
-        }
+        var args = Self.arguments(for: subject)
         if let chatFile { args["chat"] = chatFile }
-        await perform("openChat", args)
+        await switchChat(to: subject, "openChat", args)
     }
 
-    /// Starts a new chat with the open character or group, optionally on one of the alternate greetings.
-    func newChat(greeting: Int? = nil) async {
-        await commitPendingDelete()
-        var args: [String: Any] = [:]
+    /// Starts a new chat with a character or group, optionally on one of the alternate greetings.
+    func newChat(with subject: STSubject, greeting: Int? = nil) async {
+        var args = Self.arguments(for: subject)
         if let greeting { args["greeting"] = greeting }
-        await perform("newChat", args)
+        await switchChat(to: subject, "newChat", args)
     }
 
-    func send(_ text: String) async {
-        var args: [String: Any] = ["text": text]
-        if chat.groupId != nil, let nextSpeaker, chat.groupMembers.contains(nextSpeaker) { args["speaker"] = nextSpeaker }
-        await perform("send", args)
-    }
-
-    /// Puts picked files into SillyTavern's send form, where they wait for the next message.
-    func attach(_ files: [PickedFile]) async {
-        guard !files.isEmpty else { return }
-        let entries = files.map { ["name": $0.name, "type": $0.type, "base64": $0.data.base64EncodedString()] }
+    private func switchChat(to subject: STSubject, _ method: String, _ args: [String: Any]) async {
+        requestedSubject = subject
+        switches += 1
+        defer {
+            switches -= 1
+            if switches == 0 { requestedSubject = nil }
+        }
+        await commitPendingDelete()
         do {
-            chat.attachments = try await bridge.call("attachFiles", ["files": entries], as: [STAttachment].self)
+            apply(chat: try await bridge.call(method, args, as: STChatState.self))
         } catch {
             notice = error.localizedDescription
         }
     }
 
-    func clearAttachments() async {
+    private static func arguments(for subject: STSubject) -> [String: Any] {
+        switch subject {
+        case .character(let avatar): ["avatar": avatar]
+        case .group(let id): ["groupId": id]
+        }
+    }
+
+    /// Sends a chat's draft. The draft stays until SillyTavern has taken it: if the page shows another chat,
+    /// is writing, has no AI connected or is gone, the words are still there to send again.
+    func sendDraft(in thread: STThread) async {
+        guard !sending else { return }
+        sending = true
+        defer { sending = false }
+        let text = drafts[thread] ?? ""
+        var args: [String: Any] = ["text": text, "thread": thread.arguments]
+        if chat.groupId != nil, let nextSpeaker, chat.groupMembers.contains(nextSpeaker) { args["speaker"] = nextSpeaker }
         do {
-            chat.attachments = try await bridge.call("clearAttachments", as: [STAttachment].self)
+            try await bridge.run("send", args)
+            // Anything typed in the meantime stays.
+            if let draft = drafts[thread], draft.hasPrefix(text) {
+                drafts[thread] = draft == text ? nil : String(draft.dropFirst(text.count))
+            }
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    /// Puts picked files into SillyTavern's send form, where they wait for the next message.
+    func attach(_ files: [PickedFile], in thread: STThread) async {
+        guard !files.isEmpty else { return }
+        let entries = files.map { ["name": $0.name, "type": $0.type, "base64": $0.data.base64EncodedString()] }
+        await changeAttachments("attachFiles", ["files": entries, "thread": thread.arguments])
+    }
+
+    func clearAttachments() async {
+        guard let thread = chat.thread else { return }
+        await changeAttachments("clearAttachments", ["thread": thread.arguments])
+    }
+
+    private func changeAttachments(_ method: String, _ args: [String: Any]) async {
+        do {
+            chat.attachments = try await bridge.call(method, args, as: [STAttachment].self)
         } catch {
             notice = error.localizedDescription
         }
     }
 
     func stop() async { await perform("stop") }
-    func swipe(_ direction: SwipeDirection) async { await perform("swipe", ["direction": direction.rawValue]) }
+    func swipe(_ direction: SwipeDirection) async { await performInChat("swipe", ["direction": direction.rawValue]) }
     /// A new reply for the last message. There is no Regenerate or Continue; this replaces both.
-    func newSwipe() async { await perform("newSwipe") }
+    func newSwipe() async { await performInChat("newSwipe") }
 
     func runQuickReply(_ reply: STQuickReply) async {
-        await perform("runQuickReply", ["set": reply.setName, "id": reply.id])
+        await performInChat("runQuickReply", ["set": reply.setName, "id": reply.id])
     }
 
     func setPinned(_ reply: STQuickReply, pinned: Bool) async {
@@ -515,22 +618,28 @@ final class STRuntime: NSObject {
         await refreshQuickReplies()
     }
 
-    func messageAction(_ action: MessageAction, index: Int) async {
+    func messageAction(_ action: MessageAction, ref: Int) async {
         if action == .openInSillyTavern { presentation = .full }
-        await perform("messageAction", ["action": action.rawValue, "index": index])
+        await perform("messageAction", ["action": action.rawValue, "ref": ref])
     }
 
     /// Opens SillyTavern's own message editor in place, in the transcript.
-    func editMessage(index: Int) async {
-        await perform("editMessage", ["index": index])
+    func editMessage(ref: Int) async {
+        await perform("editMessage", ["ref": ref])
     }
 
     /// Deletes a message after a short undo window. The message is hidden meanwhile and deleted
-    /// for real through SillyTavern when the window ends; nothing is faked or kept by the app.
-    func deleteWithUndo(index: Int) async {
+    /// for real through SillyTavern when the window ends; nothing is faked or kept by the app. The page
+    /// deletes that very message or none: if it changed or is gone by then, it shows again with a notice.
+    func deleteWithUndo(ref: Int) async {
         await commitPendingDelete()
-        pendingDelete = PendingDelete(index: index, chatId: chat.chatId)
-        await perform("setPendingDelete", ["index": index, "pending": true])
+        do {
+            try await bridge.run("startDelete", ["ref": ref])
+        } catch {
+            notice = error.localizedDescription
+            return
+        }
+        pendingDelete = PendingDelete(ref: ref)
         deleteCommit = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
@@ -539,18 +648,17 @@ final class STRuntime: NSObject {
     }
 
     func undoDelete() async {
-        guard let pending = pendingDelete else { return }
+        guard pendingDelete != nil else { return }
         deleteCommit?.cancel()
         pendingDelete = nil
-        await perform("setPendingDelete", ["index": pending.index, "pending": false])
+        await perform("cancelDelete")
     }
 
     private func commitPendingDelete() async {
         guard let pending = pendingDelete else { return }
         deleteCommit?.cancel()
         pendingDelete = nil
-        guard pending.chatId == chat.chatId else { return }
-        await perform("messageAction", ["action": MessageAction.delete.rawValue, "index": pending.index])
+        await perform("finishDelete", ["ref": pending.ref])
     }
 
     func setFavourite(_ avatar: String, _ fav: Bool) async {
@@ -589,15 +697,22 @@ final class STRuntime: NSObject {
     }
 
     func renameChat(_ name: String) async {
-        await perform("renameChat", ["name": name])
+        guard let thread = chat.thread else { return }
+        do {
+            let state = try await bridge.call("renameChat", ["name": name, "thread": thread.arguments], as: STChatState.self)
+            apply(chat: state)
+            // The draft goes with the chat to its new name.
+            if let renamed = state.thread, renamed.subject == thread.subject, let draft = drafts.removeValue(forKey: thread) {
+                drafts[renamed] = draft
+            }
+        } catch {
+            notice = error.localizedDescription
+        }
     }
 
     func deleteChat(of subject: STSubject, fileName: String) async {
-        var args: [String: Any] = ["chat": fileName]
-        switch subject {
-        case .character(let avatar): args["avatar"] = avatar
-        case .group(let id): args["groupId"] = id
-        }
+        var args = Self.arguments(for: subject)
+        args["chat"] = fileName
         await perform("deleteChat", args)
         await refreshRecentChats()
     }
@@ -619,13 +734,14 @@ final class STRuntime: NSObject {
     // MARK: Basic auth
 
     fileprivate func handleBasicAuth(_ challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-        if challenge.previousFailureCount == 0, let saved = credentials.basicAuth(for: profile.id) {
+        let space = challenge.protectionSpace
+        if challenge.previousFailureCount == 0, let saved = credentials.basicAuth(for: profile.id), saved.answers(space, of: profile.url) {
             return (.useCredential, URLCredential(user: saved.user, password: saved.password, persistence: .forSession))
         }
         let credential: URLCredential? = await withCheckedContinuation { continuation in
             basicAuthRequest = BasicAuthRequest(
-                realm: challenge.protectionSpace.realm,
-                host: challenge.protectionSpace.host,
+                realm: space.realm,
+                host: space.host,
                 failedBefore: challenge.previousFailureCount > 0,
                 answer: { continuation.resume(returning: $0) }
             )
@@ -633,9 +749,9 @@ final class STRuntime: NSObject {
         guard let credential, let user = credential.user, let password = credential.password else {
             return (.cancelAuthenticationChallenge, nil)
         }
-        let saved = BasicAuthCredential(user: user, password: password)
+        let saved = BasicAuthCredential(user: user, password: password, realm: space.realm)
         credentials.saveBasicAuth(saved, for: profile.id)
-        images.basicAuthorization = saved.headerValue
+        images.basicAuth = saved
         return (.useCredential, credential)
     }
 
@@ -656,7 +772,7 @@ enum SwipeDirection: String, Sendable {
 }
 
 enum MessageAction: String, CaseIterable, Sendable {
-    case copy, branch, checkpoint, hide, unhide, delete, openInSillyTavern
+    case branch, checkpoint, hide, unhide, openInSillyTavern
 }
 
 // MARK: - Navigation
@@ -709,8 +825,24 @@ extension STRuntime: WKNavigationDelegate {
         return .allow
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        pendingNavigation = navigation
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        pendingNavigation = nil
+        pageIsReady = false
+        guard phase == .ready else { return }
+        // SillyTavern loaded itself again, as some of its settings do. The same chat opens once it is back.
+        rememberOpenChat()
+        phase = .reconnecting
+        armReadyTimeout()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if let path = webView.url?.path(), path.hasSuffix("/login") {
+        guard let url = webView.url, ["http", "https"].contains(url.scheme) else { return }
+        // SillyTavern's own sign-in page, or that of a proxy in front of the server.
+        if url.path().hasSuffix("/login") || !ServerAddress.sameOrigin(url, profile.url) {
             phase = .signIn
             readyTimeout?.cancel()
         } else if phase == .signIn {
@@ -721,6 +853,8 @@ extension STRuntime: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        // The document on screen stays; only a newer load may already be under way.
+        if navigation == pendingNavigation { pendingNavigation = nil }
         let nsError = error as NSError
         if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
         if case .failed = phase { return }
@@ -742,6 +876,8 @@ extension STRuntime: WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // iOS may end the page's process while the app is in the background. Bring the same session back,
         // with the chat that was open.
+        pageIsReady = false
+        pendingNavigation = nil
         pageNeedsLoad = true
         reconnect()
     }
@@ -749,7 +885,8 @@ extension STRuntime: WKNavigationDelegate {
     func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
         switch challenge.protectionSpace.authenticationMethod {
         case NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest:
-            guard challenge.protectionSpace.host == profile.url.host() else { return (.performDefaultHandling, nil) }
+            // Only this server's own question. The same host on another port or over plain HTTP is someone else.
+            guard ServerOrigin(challenge.protectionSpace) == origin else { return (.performDefaultHandling, nil) }
             return await handleBasicAuth(challenge)
         default:
             return (.performDefaultHandling, nil)
@@ -790,25 +927,13 @@ private final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
         self.runtime = runtime
     }
 
-    /// WebKit reports 0 for a scheme's default port.
-    private static func effectivePort(_ port: Int, scheme: String) -> Int? {
-        if port != 0 { return port }
-        switch scheme {
-        case "http": return 80
-        case "https": return 443
-        default: return nil
-        }
-    }
-
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated {
             guard let runtime else { return }
             // Only the server's own top-level page may talk to the app; never iframes or other origins.
-            let origin = message.frameInfo.securityOrigin
+            let sender = message.frameInfo.securityOrigin
             guard message.frameInfo.isMainFrame,
-                  origin.protocol == runtime.profile.url.scheme,
-                  origin.host == runtime.profile.url.host(),
-                  Self.effectivePort(origin.port, scheme: origin.protocol) == ServerAddress.effectivePort(runtime.profile.url)
+                  ServerOrigin(scheme: sender.protocol, host: sender.host, port: sender.port) == ServerOrigin(runtime.profile.url)
             else { return }
             runtime.receive(message.body)
         }

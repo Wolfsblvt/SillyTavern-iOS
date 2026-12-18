@@ -67,7 +67,7 @@ private struct ChatsSheet: View {
             }
             RowGroup {
                 RowButton(title: "New chat", systemImage: "plus", tinted: true) {
-                    Task { await runtime.newChat() }
+                    Task { await runtime.newChat(with: subject) }
                     sheet = nil
                 }
                 RowButton(title: "Rename this chat", systemImage: "pencil") {
@@ -328,13 +328,14 @@ private struct ToolsSheet: View {
 
     /// Closes the sheet and hands the picked files to SillyTavern's send form.
     private func attach(_ pick: @escaping @MainActor () async -> [PickedFile]) {
+        guard let thread = runtime.chat.thread else { return }
         closeSheet?()
         Task {
             let files = await pick()
             if files.isEmpty {
                 runtime.notice = "Those files couldn’t be read."
             } else {
-                await runtime.attach(files)
+                await runtime.attach(files, in: thread)
             }
         }
     }
@@ -427,20 +428,20 @@ struct MessageMenu: View {
     }
 
     private var items: [Item] {
-        let index = request.index
+        let ref = request.ref
         let copy = Item(title: "Copy", symbol: "doc.on.doc") { [text = request.text] in UIPasteboard.general.string = text }
-        let edit = Item(title: "Edit", symbol: "pencil") { await runtime.editMessage(index: index) }
+        let edit = Item(title: "Edit", symbol: "pencil") { await runtime.editMessage(ref: ref) }
         var rest: [Item] = [
-            Item(title: "Branch from here", symbol: "arrow.triangle.branch") { await runtime.messageAction(.branch, index: index) },
-            Item(title: "Checkpoint", symbol: "flag") { await runtime.messageAction(.checkpoint, index: index) },
+            Item(title: "Branch from here", symbol: "arrow.triangle.branch") { await runtime.messageAction(.branch, ref: ref) },
+            Item(title: "Checkpoint", symbol: "flag") { await runtime.messageAction(.checkpoint, ref: ref) },
         ]
         if request.isHidden {
-            rest.append(Item(title: "Show to the AI again", symbol: "eye") { await runtime.messageAction(.unhide, index: index) })
+            rest.append(Item(title: "Show to the AI again", symbol: "eye") { await runtime.messageAction(.unhide, ref: ref) })
         } else if !request.isSystem {
-            rest.append(Item(title: "Hide from prompt", symbol: "eye.slash") { await runtime.messageAction(.hide, index: index) })
+            rest.append(Item(title: "Hide from prompt", symbol: "eye.slash") { await runtime.messageAction(.hide, ref: ref) })
         }
-        rest.append(Item(title: "More in SillyTavern", symbol: "arrow.up.forward.square") { await runtime.messageAction(.openInSillyTavern, index: index) })
-        rest.append(Item(title: "Delete", symbol: "trash", destructive: true) { await runtime.deleteWithUndo(index: index) })
+        rest.append(Item(title: "More in SillyTavern", symbol: "arrow.up.forward.square") { await runtime.messageAction(.openInSillyTavern, ref: ref) })
+        rest.append(Item(title: "Delete", symbol: "trash", destructive: true) { await runtime.deleteWithUndo(ref: ref) })
         return (request.isUser ? [edit, copy] : [copy, edit]) + rest
     }
 }

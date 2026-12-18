@@ -23,7 +23,8 @@ struct ConversationView: View {
     @State private var headerBottom: CGFloat = 0
     @State private var dockTop: CGFloat = 0
 
-    private var isOpen: Bool { runtime.chat.subject == subject }
+    private var thread: STThread? { runtime.openThread(of: subject) }
+    private var isOpen: Bool { thread != nil }
 
     /// "Always" keeps the stage up, folding it while the user types; "On demand" opens it from the avatar.
     private var showStage: Bool {
@@ -95,7 +96,9 @@ struct ConversationView: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottom = $0 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            Dock(subject: subject, sheet: $sheet, focused: $composerFocused)
+            // A dock of its own for each chat, so a draft, its cursor and the keyboard never carry over.
+            Dock(subject: subject, thread: thread, sheet: $sheet, focused: $composerFocused)
+                .id(thread)
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dockTop = $0 }
         }
     }
@@ -314,19 +317,34 @@ struct StageView: View {
 
 private struct Dock: View {
     let subject: STSubject
+    /// The chat this dock writes to, or nil while SillyTavern is still opening it.
+    let thread: STThread?
     @Binding var sheet: ConversationSheet?
     @Binding var focused: Bool
     @Environment(STRuntime.self) private var runtime
     @Environment(\.palette) private var palette
-    @State private var text = ""
     @State private var selection: TextSelection?
     @FocusState private var fieldFocused: Bool
 
+    /// The chat's draft. The runtime keeps it, so it survives leaving the chat and is cleared only once sent.
+    private var text: Binding<String> {
+        Binding(
+            get: { thread.flatMap { runtime.drafts[$0] } ?? "" },
+            set: { value in
+                guard let thread else { return }
+                runtime.drafts[thread] = value.isEmpty ? nil : value
+            }
+        )
+    }
+
+    private var isReady: Bool { runtime.phase == .ready && thread != nil }
+
     var body: some View {
         VStack(spacing: 8) {
-            Suggestions(text: $text, selection: $selection)
+            Suggestions(text: text, selection: $selection)
             actionRow
-            if fieldFocused { KeyRow(text: $text, selection: $selection) }
+                .disabled(!isReady)
+            if fieldFocused { KeyRow(text: text, selection: $selection) }
             if !runtime.chat.attachments.isEmpty { AttachmentStrip(attachments: runtime.chat.attachments) }
             composer
         }
@@ -412,7 +430,7 @@ private struct Dock: View {
             .accessibilityLabel("Add and open: attachments, tools and SillyTavern")
 
             // What the user has typed stays while the server is away; sending waits for it.
-            TextField(runtime.phase == .ready ? "Message \(firstName)" : "Waiting for the server…", text: $text, selection: $selection, axis: .vertical)
+            TextField(runtime.phase == .ready ? "Message \(firstName)" : "Waiting for the server…", text: text, selection: $selection, axis: .vertical)
                 .font(palette.font(.message))
                 .lineLimit(1...7)
                 .focused($fieldFocused)
@@ -421,7 +439,11 @@ private struct Dock: View {
                 .padding(.vertical, 10)
                 .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(palette.fill))
                 .accessibilityIdentifier("composer")
-                .disabled(runtime.phase != .ready)
+                .disabled(!isReady)
+                .onChange(of: text.wrappedValue) { _, value in
+                    // Sent: the old cursor lies outside the empty field.
+                    if value.isEmpty { selection = nil }
+                }
 
             Button(action: sendOrStop) {
                 Image(systemName: runtime.chat.generating ? "stop.fill" : (palette.isSillyTavern ? "paperplane.fill" : "arrow.up"))
@@ -434,7 +456,7 @@ private struct Dock: View {
                     .frame(height: 44)
                     .contentTransition(.symbolEffect(.replace))
             }
-            .disabled(runtime.phase != .ready)
+            .disabled(!isReady || (runtime.sending && !runtime.chat.generating))
             .accessibilityLabel(runtime.chat.generating ? "Stop" : "Send")
             .accessibilityIdentifier("send")
         }
@@ -449,10 +471,8 @@ private struct Dock: View {
             Task { await runtime.stop() }
             return
         }
-        let message = text
-        text = ""
-        selection = nil
-        Task { await runtime.send(message) }
+        guard let thread else { return }
+        Task { await runtime.sendDraft(in: thread) }
     }
 }
 

@@ -17,6 +17,9 @@ struct ServerProfile: Codable, Identifiable, Hashable, Sendable {
 enum ServerAddressError: Error, Equatable {
     case empty
     case unsupportedScheme
+    /// A user name or password inside the address. It would be saved and shown with the address, so the
+    /// app asks for them when it connects instead.
+    case containsCredentials
     case invalid
 }
 
@@ -31,6 +34,7 @@ enum ServerAddress {
         guard let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             throw .unsupportedScheme
         }
+        guard components.user == nil, components.password == nil else { throw .containsCredentials }
         guard let host = components.host, !host.isEmpty else { throw .invalid }
         components.scheme = scheme
         components.host = host.lowercased()
@@ -43,19 +47,54 @@ enum ServerAddress {
         return url
     }
 
-    /// Whether two URLs share scheme, host and port: the origin the bridge trusts.
-    static func sameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
-        lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
-            && lhs.host()?.lowercased() == rhs.host()?.lowercased()
-            && effectivePort(lhs) == effectivePort(rhs)
+    static func withoutCredentials(_ url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.user != nil || components.password != nil else { return url }
+        components.user = nil
+        components.password = nil
+        return components.url ?? url
     }
 
-    static func effectivePort(_ url: URL) -> Int? {
-        if let port = url.port { return port }
-        switch url.scheme?.lowercased() {
-        case "http": return 80
-        case "https": return 443
-        default: return nil
+    /// Whether two URLs share scheme, host and port: the origin the bridge trusts.
+    static func sameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
+        ServerOrigin(lhs) == ServerOrigin(rhs)
+    }
+}
+
+/// Scheme, host and port: what a page, a cookie jar or saved credentials belong to.
+struct ServerOrigin: Equatable, Sendable {
+    let scheme: String
+    let host: String
+    let port: Int?
+
+    /// A port of 0 is how WebKit and URLSession report a scheme's default port.
+    init(scheme: String, host: String, port: Int?) {
+        let scheme = scheme.lowercased()
+        self.scheme = scheme
+        // Some APIs write an IPv6 host in brackets and some don't.
+        self.host = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        if let port, port != 0 {
+            self.port = port
+        } else {
+            self.port = ["http": 80, "https": 443][scheme]
         }
+    }
+
+    init(_ url: URL) {
+        self.init(scheme: url.scheme ?? "", host: url.host() ?? "", port: url.port)
+    }
+
+    /// A server that asks for credentials. A proxy on the way is never this server.
+    init?(_ space: URLProtectionSpace) {
+        guard !space.isProxy(), let scheme = space.protocol else { return nil }
+        self.init(scheme: scheme, host: space.host, port: space.port)
+    }
+
+    /// The origin as a page's `location.origin` spells it.
+    var serialized: String {
+        let name = host.contains(":") ? "[\(host)]" : host
+        let standard = ["http": 80, "https": 443][scheme]
+        guard let port, port != standard else { return "\(scheme)://\(name)" }
+        return "\(scheme)://\(name):\(port)"
     }
 }
