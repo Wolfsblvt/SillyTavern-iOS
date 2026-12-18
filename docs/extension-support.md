@@ -24,6 +24,20 @@ The app runs the real SillyTavern page, so extensions load and run as they do in
 
 Full SillyTavern always has everything. One gap isn't about hidden controls: a popup that opens while the user is in the chat list waits where nobody sees it.
 
+## Popups come first
+
+SillyTavern core and its extensions ask almost everything through popups, and all of them go through one `Popup` class with a type, buttons, declared inputs and one result. Wolf, who reworked that engine, suggested on 2026-12-18 building them natively on it.
+
+- **Native:** a confirm, input or text popup whose content is plain text becomes an app sheet with its title, text, buttons, input field and declared extra inputs. In core, confirm and input make up roughly seven of ten popup calls, though not all of those have plain content.
+- **The page's own popup in an app sheet:** anything with live content, such as a form, a list to click, an image or the crop tool. The app doesn't rebuild it.
+- **When in doubt, the page's own popup.** An extension may fill or change a popup after it opens, so content that changes falls back too.
+
+Either kind comes to the front wherever the user is, including the chat list.
+
+Checked on 2026-12-18 against SillyTavern's engine in WebKit: a script outside the popup can read its title, text, buttons and declared inputs, fill the fields and answer it. The caller gets the same result as from a tap, and a popup that refuses to close stays open. The app side isn't built.
+
+Core needs one small addition: an event when a popup opens, changes and closes. Today there is none. The older `callPopup` has its own dialog and stays on the page.
+
 ## The layer
 
 Three parts. The first needs nothing from extension authors, the second is the proper way, and the third catches the rest.
@@ -44,7 +58,7 @@ Three parts. The first needs nothing from extension authors, the second is the p
    ```
 
    This is useful without the app as well: extensions stop breaking when SillyTavern's layout changes, and other interfaces can show their actions.
-3. **Show an extension's own page content.** For anything that isn't a button, the app shows that part of the page in a sheet: a panel, a drawer, a settings block. The same route brings a waiting popup to the front.
+3. **Show an extension's own page content.** For anything that isn't a button, the app shows that part of the page in a sheet: a panel, a drawer, a settings block. Popups with live content already use it.
 
 An extension can also ask which interface it runs in and which places that interface shows, so it can adapt by itself.
 
@@ -64,9 +78,10 @@ A new *kind* of native place, such as a widget, still needs an app update.
 
 ## Order
 
-1. Mirror the wand menu and the message buttons, and bring waiting popups to the front. This is the cheapest step and covers existing extensions.
-2. Propose the actions API to SillyTavern as its own pull request, with SillyTavern's built-in extensions as the first users.
-3. Add the sheet for page content and the interface query.
-4. Test against a set of widely used extensions and publish what works.
+1. Show popups natively, with the popup event as a SillyTavern pull request.
+2. Mirror the wand menu and the message buttons. This covers existing extensions without changes to them.
+3. Propose the actions API to SillyTavern as its own pull request, with SillyTavern's built-in extensions as the first users.
+4. Extend the sheet for page content to panels and drawers, and add the interface query.
+5. Test against a set of widely used extensions and publish what works.
 
 Until then, native menus should take their rows from lists, so that extension rows can join them.
