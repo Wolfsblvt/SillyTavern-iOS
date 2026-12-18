@@ -127,6 +127,34 @@ explain_slowness() {
     done || true
 }
 
+# Why the app ended, from the crash reports Xcode keeps with the attachments.
+explain_crash() {
+    local name="$1" report
+    find "$OUT/screenshots/$name" -name "*.ips" 2>/dev/null | head -n 3 | while read -r report; do
+        echo "::group::The crash report $(basename "$report")"
+        python3 - "$report" <<'PY' || head -c 4000 "$report"
+import json, sys
+# The first line is a header of its own, the report follows.
+report = json.loads(open(sys.argv[1], encoding="utf-8").read().split("\n", 1)[1])
+images = report.get("usedImages", [])
+def show(title, frames):
+    print(title)
+    for frame in frames[:30]:
+        index = frame.get("imageIndex", -1)
+        image = images[index].get("name", "?") if 0 <= index < len(images) else "?"
+        print(f"    {image}  {frame.get('symbol', '?')}")
+print(report.get("procName"), report.get("captureTime"))
+for key in ("exception", "termination", "asi"):
+    if key in report: print(f"{key}: {json.dumps(report[key])[:1500]}")
+if report.get("lastExceptionBacktrace"): show("Exception thrown at:", report["lastExceptionBacktrace"])
+threads, faulting = report.get("threads", []), report.get("faultingThread")
+if faulting is not None and faulting < len(threads):
+    show(f"Thread {faulting} ({threads[faulting].get('queue', 'no queue')}):", threads[faulting].get("frames", []))
+PY
+        echo "::endgroup::"
+    done || true
+}
+
 # One device at a time: with several destinations xcodebuild holds back all test output until every
 # device is done, so a hang on one shows nothing. Each device gets its own time limit and result bundle.
 test_on() {
@@ -162,7 +190,10 @@ test_on() {
         xcrun xcresulttool export attachments --path "$OUT/$name.xcresult" --output-path "$OUT/screenshots/$name" \
             || echo "Could not export the $name screenshots; they are still in the result bundle."
     fi
-    [ "$status" -eq 0 ] || explain_slowness "$name"
+    if [ "$status" -ne 0 ]; then
+        explain_crash "$name"
+        explain_slowness "$name"
+    fi
     return "$status"
 }
 

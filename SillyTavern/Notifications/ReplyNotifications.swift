@@ -70,8 +70,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         ReplyWaiter.shared.resume()
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// With a completion handler on purpose: the async form answers iOS away from the main thread, and UIKit ends
+    /// the app for that when the tap brings it back from the background.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let ticket = ReplyNotifications.ticket(in: response.notification.request.content)
-        await MainActor.run { ReplyNotifications.shared.tapped = ticket }
+        DispatchQueue.main.async {
+            ReplyNotifications.shared.tapped = ticket
+            completionHandler()
+        }
     }
 }

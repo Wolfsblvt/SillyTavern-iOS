@@ -307,6 +307,7 @@ final class ConnectedJourneyTests: XCTestCase {
     func testReplyNotification() throws {
         let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
         continueAfterFailure = false
+        executionTimeAllowance = 540
         let app = XCUIApplication()
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         app.launchArguments = ["-STServerURL", server]
@@ -320,23 +321,22 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 30))
         waitUntil(composer, "isEnabled == true", timeout: 60)
         composer.tap()
-        // The mock model answers this one after 75 seconds.
+        // The mock model answers this one after 100 seconds.
         composer.typeText("Take your time.")
         app.buttons["send"].tap()
         waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
 
         // Back from the first time away during a reply, the app asks for permission.
-        XCUIDevice.shared.press(.home)
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 20) || app.state == .runningBackgroundSuspended)
+        goHome(from: app)
         app.activate()
         let allow = springboard.buttons["Allow"]
         XCTAssertTrue(allow.waitForExistence(timeout: 30), "The app did not ask to send notifications.")
         allow.tap()
         waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 10)
 
-        XCUIDevice.shared.press(.home)
+        goHome(from: app)
         let words = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The reply is ready.")).firstMatch
-        var banner = words.waitForExistence(timeout: 120)
+        var banner = words.waitForExistence(timeout: 150)
         if !banner {
             // A busy runner can miss the few seconds it shows. It is still in Notification Center.
             let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0))
@@ -350,6 +350,20 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 90), "The reply is not in the chat. On screen: \(visibleText(app))")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
         keepScreenshot(app, "Reply after a notification")
+    }
+
+    /// Leaves the app for the Home Screen. A busy simulator can drop the Home button, so it gets a second press.
+    @MainActor
+    private func goHome(from app: XCUIApplication) {
+        let left = NSPredicate { app, _ in
+            let state = (app as? XCUIApplication)?.state
+            return state == .runningBackground || state == .runningBackgroundSuspended
+        }
+        for _ in 1...2 {
+            XCUIDevice.shared.press(.home)
+            if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: left, object: app)], timeout: 15) == .completed { return }
+        }
+        XCTFail("The Home button did not leave the app. Its state is \(app.state.rawValue) (1 not running, 2 suspended, 3 background, 4 foreground).")
     }
 
     /// Text inside the SillyTavern page containing any of the given snippets.

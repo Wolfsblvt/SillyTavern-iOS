@@ -76,7 +76,7 @@ const groupLines = [
 
 /** A message with these words is answered late, long after iOS has suspended an app in the background. */
 const SLOW = /take your time/;
-const SLOW_MS = 75_000;
+const SLOW_MS = 100_000;
 
 let counter = 0;
 
