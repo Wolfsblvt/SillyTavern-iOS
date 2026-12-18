@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document says how SillyTavern extensions fare in the app today, and how the app will support them without an app update for each one. Wolf set the direction on 2026-12-18. The design below is a proposal, and nothing in it beyond "Today" is built. It isn't needed for the first alpha, but new work on the bridge and the native menus should fit it.
+This document says how SillyTavern extensions fare in the app today, and how the app will support them without an app update for each one. Wolf set the direction on 2026-12-18 and had the two SillyTavern parts built the same day: the popup events ([#6433](https://github.com/SillyTavern/SillyTavern/pull/6433)) and the actions API ([#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)), both open against `staging`. The app side is not built. It isn't needed for the first alpha, but new work on the bridge and the native menus should fit it.
 
 Wolf: "SillyTavern thrives on the ecosystem of extensions. That means people use tons of them. Some will work out of the gate with the app. Some might not. We should build an API/connector layer for extensions to work with the iOS app, without us having to update the iOS app itself."
 
@@ -36,7 +36,7 @@ Either kind comes to the front wherever the user is, including the chat list.
 
 Checked on 2026-12-18 against SillyTavern's engine in WebKit: a script outside the popup can read its title, text, buttons and declared inputs, fill the fields and answer it. The caller gets the same result as from a tap, and a popup that refuses to close stays open. The app side isn't built.
 
-Core needs one small addition: an event when a popup opens, changes and closes. Today there is none. The older `callPopup` has its own dialog and stays on the page.
+[#6433](https://github.com/SillyTavern/SillyTavern/pull/6433) adds the events `POPUP_OPENED` and `POPUP_CLOSED`, which pass the `Popup` itself. There is no event for content that changes while a popup is open; the app has to watch the popup's element for that. The loading overlay is a popup too and has to be left out. The older `callPopup` has its own dialog and stays on the page.
 
 ## The layer
 
@@ -44,28 +44,31 @@ Core needs one small addition: an event when a popup opens, changes and closes. 
 
 ### One list of actions
 
-A new group on the context, in the style of `chatInput` and `swipe`:
+[#6434](https://github.com/SillyTavern/SillyTavern/pull/6434) adds a group to the context, in the style of `chatInput` and `swipe`:
 
 ```js
-// Sketch, not an existing API
 const { actions } = SillyTavern.getContext();
 
 // Extensions: declare once, and SillyTavern and the app both show it
-actions.register({
-    id: 'my-extension.summarize',
+const action = actions.register('my-extension:summarize', {
+    place: 'message', // or 'wand', 'input'
     label: 'Summarize',
     icon: 'fa-list',
-    place: 'message', // or 'chat', 'input'
-    isAvailable: ({ messageId }) => canSummarize(messageId),
     run: ({ messageId }) => summarize(messageId),
 });
+action.unregister();
 
 // Interfaces such as the app: read and run
-actions.list({ place: 'message', messageId }); // [{ id, label, icon, group }]
-await actions.run(id, { messageId });          // what opened: nothing, more actions, or a panel
+actions.list('message', { messageId }); // [{ id, label, icon, element, run }]
 ```
 
-`list` also returns what extensions added the old way, by editing the page: entries in the wand menu, buttons on a message, buttons beside the input. **So existing extensions work unchanged**, and authors gain from moving over because their action then survives layout changes. An event says when the list changed.
+`register` puts an ordinary SillyTavern button in its place, and `list` reads the buttons that are there. So it also returns what extensions added the old way, by editing the page, with `id` set to `null`. **Existing extensions work unchanged**, and authors gain from moving over because their action then survives layout changes.
+
+What it leaves to the app:
+
+- SillyTavern's own message buttons, such as Copy, are in the list too. The app has to skip those its native menu already has.
+- It doesn't say what a tap opened. The app sees that from the page, as the prototype did.
+- There is no event when the list changes. The app reads it when a menu opens.
 
 ### What a tap leads to
 
@@ -88,7 +91,7 @@ An extension can ask which interface it runs in and which places that interface 
 
 ### What was tried
 
-A prototype in the page read and clicked the hidden originals. It isn't in the app.
+A prototype in the page read and clicked the hidden originals. It isn't in the app. `actions.list` returns the same entries, checked in Chromium and WebKit with the same six extensions.
 
 - Ten wand entries and nine message buttons were read with the right label and icon. Nihongo Helper's button beside the input was found too.
 - Clicking a hidden original works: Data Bank, Token Counter, Gallery, Generate Image, checkpoint, copy and swipe history all responded.
@@ -113,12 +116,12 @@ A new *kind* of native place, such as a widget, still needs an app update.
 
 ## Order
 
-1. **Popup event in core, native popups in the app.** Popups are what people meet most.
-2. **Actions in core,** including the old-style entries, with SillyTavern's built-in extensions as its first users.
+1. **Popups:** the events are in [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433). Native popups in the app come next; they are what people meet most.
+2. **Actions in core:** in [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434). Moving SillyTavern's built-in extensions over is optional, because the list has their buttons already.
 3. **Extension rows in the app's menus,** with submenus and the panel view.
 4. **The interface question in core,** and a page for extension authors.
 5. **Test widely used extensions** and publish what works. From their source, Top Info Bar, Objective, Dice, Prompt Inspector and Guided Generations use the places above; they have not been run.
 
-1 and 2 are separate SillyTavern pull requests, after 1.20.0.
+The app's CI can test against an open core pull request before it is merged ([Development](DEVELOPMENT.md)).
 
 Until then, native menus should take their rows from lists, so that extension rows can join them.
