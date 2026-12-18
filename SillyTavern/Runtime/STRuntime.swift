@@ -565,7 +565,6 @@ final class STRuntime: NSObject {
     private func apply(chat state: STChatState) {
         let changedChat = state.thread != chat.thread
         chat = state
-        endBackgroundTimeSoon()
         if changedChat {
             nextSpeaker = nil
             messageMenu = nil

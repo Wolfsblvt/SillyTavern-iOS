@@ -469,7 +469,7 @@ final class ConnectedJourneyTests: XCTestCase {
         // Depending on where it shows, its lines are separate texts or one label.
         let body = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
         let wanted = names.map { springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", $0)).firstMatch } + [body]
-        func shows(within seconds: TimeInterval) -> Bool {
+        @MainActor func shows(within seconds: TimeInterval) -> Bool {
             let expectations = wanted.map { XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: $0) }
             return XCTWaiter.wait(for: expectations, timeout: seconds) == .completed
         }
