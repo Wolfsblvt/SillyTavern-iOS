@@ -33,6 +33,7 @@ Eight small core changes the app needs went to SillyTavern as separate pull requ
 Still open:
 
 - Step 5: reconnect and process recovery are built ([Architecture](ARCHITECTURE.md)) and their page side was exercised live against a test SillyTavern, including a server restart under an open chat. Still open: simulator evidence for them, long histories on simulators, and extension-rich fixtures.
+- **A reply that is still being written when the app goes to the background.** SillyTavern's server stops the request to the model when the page's connection closes. With the connection cut mid-reply in desktop WebKit and Chromium (2026-12-18), the model stopped at once, and the part already written stayed in the page without being saved. iOS suspends the page soon after the user leaves the app, so the same is expected there; a device hasn't shown it yet. A lasting answer needs SillyTavern's server to finish the reply and hand it over later. That needs a design with Wolf, and notifications ("the reply is ready") would build on it.
 - Physical devices, signing and TestFlight, through the Wolf Ops first-party lane, which has admitted the app.
 - Generating images from the composer.
 - Notifications.
