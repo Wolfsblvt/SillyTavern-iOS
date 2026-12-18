@@ -125,7 +125,7 @@ A new *kind* of native place, such as a widget, still needs an app update.
 ## Limits
 
 - **No native device access for extensions.** The layer covers menus and page content. Apple's [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), 4.7.2, don't let an app expose native platform APIs to such software without Apple's permission. It also keeps the bridge's rule that an extension gains nothing beyond what the page can already do ([Architecture](ARCHITECTURE.md)).
-- **App Store review is open.** Guideline 4.7 also sets duties for plug-ins an app offers, such as an index of them. Whether those apply when the extensions come from the user's own server needs an answer before a store release.
+- **Extensions belong to the user's server.** The app is a client for the SillyTavern the user runs, with whatever they installed there, like apps for other self-hosted servers. It neither offers nor lists extensions itself.
 - Labels and icons from extensions are untrusted text: shown, never interpreted.
 
 ## Order

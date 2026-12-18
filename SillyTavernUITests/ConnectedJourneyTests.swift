@@ -249,7 +249,12 @@ final class ConnectedJourneyTests: XCTestCase {
         bar.buttons["Done"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back.")
 
-        let message = app.webViews.staticTexts.allElementsBoundByIndex.first { $0.label.count > 20 && $0.isHittable }
+        // A message's own text, not its date, and away from the bars, which lie over the page at its edges.
+        let height = app.frame.height
+        let message = app.webViews.staticTexts.allElementsBoundByIndex.first {
+            $0.label.count > 12 && $0.label.range(of: #"\d{4} \d"#, options: .regularExpression) == nil
+                && $0.frame.midY > height * 0.25 && $0.frame.midY < height * 0.7 && $0.isHittable
+        }
         try XCTUnwrap(message, "No message on screen.").press(forDuration: 1)
         XCTAssertTrue(action("Embed file or image").waitForExistence(timeout: 10), "No extension rows in the message menu. On screen: \(visibleText(app))")
         XCTAssertFalse(action("Copy").exists, "A button the app has itself is there twice.")

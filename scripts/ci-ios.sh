@@ -116,9 +116,13 @@ explain_slowness() {
     echo "::group::What kept the machine busy on the $name"
     cat "$OUT/load-$name.log" || true
     echo "::endgroup::"
-    grep -rl "^Process: *SillyTavern " "$OUT/screenshots/$name" --include="*.txt" 2>/dev/null | head -n 2 | while read -r dump; do
-        echo "::group::The app's threads in the hang report"
-        awk '/^Process: /{ app = ($2 == "SillyTavern") } app' "$dump" | head -n 160
+    # Xcode names the report "…-Spindump…" and keeps it with the attachments.
+    grep -rlE "^(Duration|Steps|Process):" "$OUT/screenshots/$name" --include="*.txt" 2>/dev/null | head -n 2 | while read -r dump; do
+        echo "::group::The hang report $(basename "$dump")"
+        sed -n '1,/^$/p' "$dump" | head -n 25
+        # The app's own threads, or else which processes the report has.
+        awk '/^Process: /{ app = ($0 ~ /SillyTavern/ && $0 !~ /UITests/) } app' "$dump" | head -n 200 | grep . \
+            || grep -E "^Process: " "$dump" | head -n 40
         echo "::endgroup::"
     done || true
 }

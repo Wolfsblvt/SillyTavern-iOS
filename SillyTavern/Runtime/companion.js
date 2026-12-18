@@ -1460,6 +1460,9 @@
         watchMessagePresses();
         watchSwipeGestures();
         watchPanels();
+        // iOS cuts the page's connections soon after the user leaves the app. With this, the server finishes a reply
+        // meanwhile and the page picks it up on return, for this page only (SillyTavern#6439).
+        c.overrideReplyRecovery?.(true);
         setPresentation({ mode: 'companion' });
         post('ready', await snapshot());
         pushChat();
