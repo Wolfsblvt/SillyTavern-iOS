@@ -86,11 +86,36 @@ boot() {
 # Xcode hands TEST_RUNNER_-prefixed variables to the UI tests without the prefix.
 export TEST_RUNNER_ST_SERVER_URL="${ST_SERVER_URL:-}"
 
+# What keeps the machine busy, every 15 seconds. A test that ran out of time may have met a slow runner
+# or a busy app, and its own log can't tell them apart.
+record_load() {
+    while true; do
+        echo "$(date -u +%H:%M:%S) load $(sysctl -n vm.loadavg)"
+        ps -Aro %cpu,comm | sed -n 2,6p | awk '{ cpu = $1; $1 = ""; n = split($0, path, "/"); printf "    %5s%% %s\n", cpu, path[n] }'
+        sleep 15
+    done > "$1" 2>&1
+}
+
+# After a failure: the recorded load, and where the app's main thread was when Xcode stopped a hung test.
+explain_slowness() {
+    local name="$1" dump
+    echo "::group::What kept the machine busy on the $name"
+    cat "$OUT/load-$name.log" || true
+    echo "::endgroup::"
+    grep -rl "^Process: *SillyTavern " "$OUT/screenshots/$name" --include="*.txt" 2>/dev/null | head -n 2 | while read -r dump; do
+        echo "::group::The app's threads in the hang report"
+        awk '/^Process: /{ app = ($2 == "SillyTavern") } app' "$dump" | head -n 160
+        echo "::endgroup::"
+    done || true
+}
+
 # One device at a time: with several destinations xcodebuild holds back all test output until every
 # device is done, so a hang on one shows nothing. Each device gets its own time limit and result bundle.
 test_on() {
     local name="$1" device="$2" seconds="$3"
     step "Testing on the $name"
+    record_load "$OUT/load-$name.log" &
+    local recorder=$!
     set +e
     limited "$seconds" xcodebuild test-without-building \
         -project SillyTavern.xcodeproj \
@@ -104,6 +129,7 @@ test_on() {
         -maximum-test-execution-time-allowance 600 \
         2>&1 | tee "$OUT/xcodebuild-$name.log"
     local status=${PIPESTATUS[0]}
+    kill "$recorder" 2>/dev/null
     set -e
     step "Tests on the $name finished with status $status"
     if [ "$status" -ne 0 ] && [ -f "$OUT/sillytavern.log" ]; then
@@ -118,6 +144,7 @@ test_on() {
         xcrun xcresulttool export attachments --path "$OUT/$name.xcresult" --output-path "$OUT/screenshots/$name" \
             || echo "Could not export the $name screenshots; they are still in the result bundle."
     fi
+    [ "$status" -eq 0 ] || explain_slowness "$name"
     return "$status"
 }
 
