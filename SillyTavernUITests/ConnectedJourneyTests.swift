@@ -259,6 +259,25 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(action("Embed file or image").waitForExistence(timeout: 10), "No extension rows in the message menu. On screen: \(visibleText(app))")
         XCTAssertFalse(action("Copy").exists, "A button the app has itself is there twice.")
         keepScreenshot(app, "Message menu")
+
+        // A picture, from the app's own menu into the chat. The page reports the progress, with a way to stop it.
+        app.buttons["Copy"].firstMatch.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10))
+        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10))
+        app.swipeUp()
+        action("Generate Image").tap()
+        XCTAssertTrue(action("Raw Last Message").waitForExistence(timeout: 10))
+        action("Raw Last Message").tap()
+        XCTAssertTrue(webText(app, ["Generating an image"]).waitForExistence(timeout: 20), "No progress for the picture. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Picture in progress")
+        let picture = NSPredicate { app, _ in
+            // Avatars are pictures as well, but small.
+            (app as? XCUIApplication)?.webViews.images.allElementsBoundByIndex.contains { $0.frame.width > 150 } ?? false
+        }
+        let arrived = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: picture, object: app)], timeout: 60)
+        XCTAssertEqual(arrived, .completed, "The picture did not arrive. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Generated picture")
     }
 
     /// Personas: Kestrel has two connected, so SillyTavern asks which one, and the app puts the question.

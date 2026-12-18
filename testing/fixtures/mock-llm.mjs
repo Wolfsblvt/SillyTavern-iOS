@@ -2,6 +2,7 @@
 // can exercise real generation, streaming, stop, swipes and continue without any provider or key.
 // Synthetic text only.
 import http from 'node:http';
+import zlib from 'node:zlib';
 
 const PORT = Number(process.env.MOCK_LLM_PORT ?? 8124);
 const TOKEN_DELAY_MS = Number(process.env.MOCK_LLM_DELAY ?? 45);
@@ -77,6 +78,7 @@ const groupLines = [
 /** A message with these words is answered late, long after iOS has suspended an app in the background. */
 const SLOW = /take your time/;
 const SLOW_MS = 100_000;
+const PICTURE_MS = 5000;
 
 let counter = 0;
 
@@ -97,6 +99,22 @@ function pickReply(body) {
     if (/Tomo/.test(all)) return texts[counter % texts.length];
     if (/Ember Road|Brannoch|Narrator/.test(all)) return groupLines[counter % groupLines.length];
     return narrative[counter % narrative.length];
+}
+
+/** A picture for Image Generation: a plain gradient, 512 by 768. */
+function drawPicture(width = 512, height = 768) {
+    const rows = Buffer.alloc((width * 3 + 1) * height);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) rows.set([40 + x / 4, 60 + y / 6, 130], y * (width * 3 + 1) + 1 + x * 3);
+    }
+    const uint32 = (value) => { const bytes = Buffer.alloc(4); bytes.writeUInt32BE(value); return bytes; };
+    const chunk = (type, data) => {
+        const content = Buffer.concat([Buffer.from(type), data]);
+        return Buffer.concat([uint32(data.length), content, uint32(zlib.crc32(content))]);
+    };
+    const header = Buffer.concat([uint32(width), uint32(height), Buffer.from([8, 2, 0, 0, 0])]);
+    const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 const tokenize = (text) => text.match(/\s+|[^\s]+/g) ?? [text];
@@ -134,6 +152,13 @@ const server = http.createServer(async (req, res) => {
         res.write(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', model: 'mock-storyteller-1', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\n`);
         res.write('data: [DONE]\n\n');
         return res.end();
+    }
+    // The little of the SD WebUI API that SillyTavern needs to make a picture.
+    if (url.pathname.startsWith('/sdapi/v1/')) {
+        const isPicture = url.pathname.endsWith('/txt2img');
+        if (isPicture) await sleep(PICTURE_MS);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(isPicture ? { images: [drawPicture().toString('base64')] } : url.pathname.endsWith('/options') ? {} : []));
     }
     res.writeHead(404, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: { message: 'mock: not found' } }));

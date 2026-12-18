@@ -39,9 +39,11 @@ settings.oai_settings = {
     stream_openai: true,
 };
 // There is no classifier in the test instance, so Character Expressions shows the fallback expression.
+// Image Generation asks the mock model too, which answers like the SD WebUI.
 settings.extension_settings = {
     ...settings.extension_settings,
     expressions: { ...settings.extension_settings?.expressions, fallback_expression: 'joy' },
+    sd: { ...settings.extension_settings?.sd, source: 'auto', auto_url: new URL(mockUrl).origin },
 };
 writeFileSync(file, JSON.stringify(settings, null, 4));
 
