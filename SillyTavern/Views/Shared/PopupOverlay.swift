@@ -130,23 +130,25 @@ private struct PopupOverlay: View {
     let screen: PopupScreen
     let runtime: STRuntime
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The window opens empty, so that the first popup arrives like the next ones.
+    @State private var isOpen = false
 
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                if !screen.isEmpty {
+                if isOpen, !screen.isEmpty {
                     Color.black.opacity(0.5)
                         .ignoresSafeArea()
                         .transition(.opacity)
                         .accessibilityHidden(true)
                 }
-                if let popup = screen.popup, let content = popup.native {
+                if isOpen, let popup = screen.popup, let content = popup.native {
                     PopupCard(popup: popup, content: content, maxHeight: geometry.size.height - 32)
                         .id(popup.id)
                         .frame(maxWidth: 420)
                         .padding(16)
                         .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.95).combined(with: .opacity))
-                } else if screen.showsPage, let popup = screen.popup {
+                } else if isOpen, screen.showsPage, let popup = screen.popup {
                     PagePopup(popup: popup, safeArea: geometry.safeAreaInsets)
                         .transition(.opacity)
                 }
@@ -155,6 +157,8 @@ private struct PopupOverlay: View {
         }
         .animation(.snappy(duration: 0.2), value: screen.popup?.id)
         .animation(.snappy(duration: 0.2), value: screen.isEmpty)
+        .animation(.snappy(duration: 0.2), value: isOpen)
+        .onAppear { isOpen = true }
         .environment(runtime)
         .paletteStyled(screen.palette)
     }
@@ -251,6 +255,8 @@ private struct PopupCard: View {
                         .padding(.vertical, 11)
                         .background(RoundedRectangle(cornerRadius: palette.fieldRadius, style: .continuous).fill(palette.fill))
                         .focused($focusedField, equals: field.key)
+                        // Return answers, as in SillyTavern. In a field of several lines it starts a new one.
+                        .onSubmit { if let button = content.buttons.first(where: \.isDefault) { answer(button) } }
                         .accessibilityLabel(field.label ?? field.hint ?? "Answer")
                         .accessibilityIdentifier("popup-field")
                 }
