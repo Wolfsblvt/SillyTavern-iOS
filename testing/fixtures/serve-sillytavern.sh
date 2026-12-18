@@ -35,7 +35,7 @@ git checkout --quiet -B app-test "origin/${BRANCHES[0]}"
 if [ "${#BRANCHES[@]}" -gt 1 ]; then
     MERGE=()
     for branch in "${BRANCHES[@]:1}"; do
-        # A pull request's head, such as pull/6408/head, isn't fetched with the branches.
+        # A pull request's head, such as pull/123/head, isn't fetched with the branches.
         if [[ "$branch" == pull/* ]]; then git fetch --quiet origin "+refs/$branch:refs/remotes/origin/$branch"; fi
         MERGE+=("origin/$branch")
     done

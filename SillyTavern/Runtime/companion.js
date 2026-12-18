@@ -11,8 +11,7 @@
     const PIN_KEY = 'companion.pinnedQuickReplies';
     /** SillyTavern APIs the app relies on; older servers lack them and get a clear message instead. */
     const REQUIRED = {
-        context: ['sendChatInput', 'isGenerating', 'swipe', 'executeSlashCommandsWithOptions', 'getPresetManager', 'macros',
-            'attachFiles', 'getPendingFileAttachments', 'clearPendingFileAttachments'],
+        context: ['chatInput', 'isGenerating', 'swipe', 'executeSlashCommandsWithOptions', 'getPresetManager', 'macros'],
         events: ['THEME_UPDATED', 'BACKGROUND_CHANGED', 'APP_READY'],
     };
 
@@ -204,7 +203,7 @@
 
     // ---------- Attachments and sending ----------
 
-    const pendingAttachments = () => ctx().getPendingFileAttachments().map((file) => ({ name: file.name, size: file.size }));
+    const pendingAttachments = () => ctx().chatInput.getFiles().map((file) => ({ name: file.name, size: file.size }));
 
     /** Files picked in the app arrive as base64 and join SillyTavern's own send form, like a paste or drop. */
     async function attachFiles({ files }) {
@@ -214,7 +213,7 @@
             for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
             return new File([bytes], name, { type: type || 'application/octet-stream' });
         });
-        await ctx().attachFiles(list);
+        await ctx().chatInput.attachFiles(list);
         return pendingAttachments();
     }
 
@@ -228,7 +227,7 @@
         if (c.isGenerating()) throw new Error('SillyTavern is still writing. Send again when it is done.');
         const box = document.getElementById('send_textarea');
         const index = speaker && c.groupId ? c.characters.findIndex((ch) => ch.avatar === speaker) : -1;
-        const sending = c.sendChatInput(text, index >= 0 ? { forceChId: index } : {});
+        const sending = c.chatInput.send(text, index >= 0 ? { forceChId: index } : {});
         // Without text there is nothing to lose: the send goes out with its files or asks for a reply.
         let taken = !text;
         if (!taken) {
@@ -805,7 +804,7 @@
         chatState: async () => chatState(),
         openChat, newChat,
         send, attachFiles,
-        clearAttachments: () => { ctx().clearPendingFileAttachments(); return pendingAttachments(); },
+        clearAttachments: () => { ctx().chatInput.clearFiles(); return pendingAttachments(); },
         stop: () => ctx().stopGeneration(),
         swipe: ({ direction }) => (direction === 'left' ? ctx().swipe.left(null) : ctx().swipe.right(null)),
         newSwipe, startDelete, cancelDelete, finishDelete, setInsets,
