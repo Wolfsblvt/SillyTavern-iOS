@@ -9,6 +9,7 @@ struct SettingsView: View {
             SettingsPage()
                 .navigationDestination(for: String.self) { page in
                     if page == "server" { ServerPage() }
+                    if page == "persona" { PersonaSettingsPage() }
                 }
         }
         .environment(\.closeSheet, { navigator.showSettings = false })
@@ -25,14 +26,8 @@ private struct SettingsPage: View {
         @Bindable var settings = settings
         PaletteSheet(title: "Settings") {
             RowGroup(title: "Persona") {
-                ForEach(runtime.snapshot?.personas ?? []) { persona in
-                    ChoiceRow(title: persona.name, subtitle: persona.note, selected: persona.avatar == runtime.snapshot?.persona?.avatar) {
-                        Task { await runtime.setPersona(persona.avatar) }
-                    } leading: {
-                        AvatarView(url: runtime.personaAvatarURL(persona), loader: runtime.images, name: persona.name, width: 32)
-                    }
-                }
-                SillyTavernRow(title: "Manage personas in SillyTavern", systemImage: "person.crop.circle", panel: "Persona Management")
+                NavigationLink(value: "persona") { PersonaSummary(subject: nil) }
+                    .buttonStyle(.plain)
             }
 
             RowGroup(title: "Appearance") {
@@ -119,6 +114,15 @@ private struct SettingsPage: View {
         case .square: "Square"
         case .rounded: "Rounded"
         }
+    }
+}
+
+private struct PersonaSettingsPage: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        PersonaPage(subject: nil, back: { dismiss() })
+            .toolbar(.hidden, for: .navigationBar)
     }
 }
 

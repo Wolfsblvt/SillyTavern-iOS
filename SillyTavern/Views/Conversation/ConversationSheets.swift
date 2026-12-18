@@ -36,8 +36,18 @@ private struct ChatsSheet: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var deleting: STChatFile?
+    @State private var showsPersona = false
 
     var body: some View {
+        if showsPersona {
+            PersonaPage(subject: subject, back: { withAnimation(.snappy) { showsPersona = false } })
+                .transition(.move(edge: .trailing))
+        } else {
+            overview
+        }
+    }
+
+    private var overview: some View {
         PaletteSheet(title: runtime.name(of: subject)) {
             RowGroup {
                 RowButton(title: "Search in this chat", systemImage: "magnifyingglass") {
@@ -74,9 +84,16 @@ private struct ChatsSheet: View {
                     newName = runtime.chat.name ?? ""
                     renaming = true
                 }
-                RowButton(title: isGroup ? "Group profile" : "Character profile", systemImage: "person.crop.rectangle") {
+                RowButton(title: subject.isGroup ? "Group profile" : "Character profile", systemImage: "person.crop.rectangle") {
                     sheet = nil
                     navigator.show(.profile(subject))
+                }
+            }
+            if runtime.personas.active != nil {
+                RowGroup(title: "You") {
+                    Button { withAnimation(.snappy) { showsPersona = true } } label: { PersonaSummary(subject: subject) }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("persona")
                 }
             }
         }
@@ -104,11 +121,6 @@ private struct ChatsSheet: View {
         } message: {
             Text("SillyTavern deletes the chat file from the server.")
         }
-    }
-
-    private var isGroup: Bool {
-        if case .group = subject { return true }
-        return false
     }
 }
 

@@ -150,6 +150,46 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Expression sprite")
     }
 
+    /// Personas: Kestrel has two connected, so SillyTavern asks which one, and the app puts the question.
+    /// The answer is remembered for the chat, and the persona page changes SillyTavern's locks.
+    @MainActor
+    func testPersonaQuestionAndLocks() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Kestrel")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "Kestrel's chat did not appear.")
+        row.tap()
+
+        let choice = app.buttons.matching(NSPredicate(format: "identifier == 'persona-choice' AND label CONTAINS 'Ser Halden'")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 30), "The app did not ask which persona to use. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Which persona")
+        choice.tap()
+
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        app.buttons["chat-title"].tap()
+        let you = app.buttons["persona"]
+        XCTAssertTrue(you.waitForExistence(timeout: 10))
+        you.tap()
+        let current = app.descendants(matching: .any).matching(identifier: "persona-current").firstMatch
+        XCTAssertTrue(current.waitForExistence(timeout: 10))
+        waitUntil(current, "label CONTAINS 'Ser Halden' AND label CONTAINS 'Locked to this chat'", timeout: 10)
+        keepScreenshot(app, "Persona")
+
+        // Without the chat's lock, the connection to Kestrel is the reason.
+        app.descendants(matching: .any).matching(identifier: "persona-lock-chat").firstMatch.tap()
+        waitUntil(current, "label CONTAINS 'Connected to Kestrel'", timeout: 10)
+        app.descendants(matching: .any).matching(identifier: "persona-lock-character").firstMatch.tap()
+        waitUntil(current, "label CONTAINS 'Only for now. Sam is back'", timeout: 10)
+        keepScreenshot(app, "Persona for now")
+    }
+
     /// Text inside the SillyTavern page containing any of the given snippets.
     @MainActor
     private func webText(_ app: XCUIApplication, _ snippets: [String]) -> XCUIElement {

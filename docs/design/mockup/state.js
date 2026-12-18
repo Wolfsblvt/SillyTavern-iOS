@@ -1,4 +1,4 @@
-import { DEVICES, CHATS, PERSONAS, SERVERS, ST_THEMES } from './data.js';
+import { DEVICES, CHATS, PERSONAS, PERSONA_LINKS, SERVERS, ST_THEMES, subjectId } from './data.js';
 
 const hash = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
 
@@ -10,7 +10,7 @@ export const state = {
     net: 'online', mode: 'app', tab: 'chats', stack: [],
     showStage: false, showList: true, collapsed: false,
     keyboard: false, generating: false, follow: true, loading: false, chatLoading: false,
-    persona: 'sam', server: 'home', profile: 0, reasoning: 'Medium', temp: 0.9, preset: 0, speaker: 'auto',
+    persona: 'sam', personaRemember: true, server: 'home', profile: 0, reasoning: 'Medium', temp: 0.9, preset: 0, speaker: 'auto',
     query: '', libQuery: '', libTag: '', search: null, failNext: false, sheet: null, supporter: false,
     connect: { step: 'address', outcome: 'ok', url: '' }, st: null, nextId: 100,
     // What the server reports: the active SillyTavern theme and its avatar and chat style.
@@ -27,6 +27,14 @@ export const multi = () => form() === 'wide' || form() === 'xl';
 export const route = () => state.stack.at(-1) ?? null;
 export const currentChat = () => { const r = route(); return r?.name === 'chat' ? CHATS.find((c) => c.id === r.id) : null; };
 export const persona = () => PERSONAS.find((p) => p.id === state.persona);
+export const linkedPersonas = (chat) => (chat && PERSONA_LINKS.subjects[subjectId(chat)]) || [];
+// The persona SillyTavern picks when this chat opens, and why. Several connected ones: it asks.
+export const personaFor = (chat) => {
+    const linked = linkedPersonas(chat);
+    if (chat && PERSONA_LINKS.chats[chat.id]) return { id: PERSONA_LINKS.chats[chat.id], by: 'chat' };
+    if (linked.length) return { id: linked.length === 1 ? linked[0] : null, by: 'subject' };
+    return { id: PERSONA_LINKS.fallback, by: PERSONA_LINKS.fallback ? 'default' : null };
+};
 export const server = () => SERVERS.find((s) => s.id === state.server);
 export const stLook = () => state.settings.look === 'st';
 export const stTheme = () => ST_THEMES[state.stTheme];

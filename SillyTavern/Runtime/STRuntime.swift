@@ -67,6 +67,9 @@ final class STRuntime: NSObject {
     private(set) var phase: ConnectionPhase = .loading
     private(set) var presentation: PagePresentation = .companion
     private(set) var snapshot: STSnapshot?
+    private(set) var personas = STPersonas()
+    /// SillyTavern waits for the user to pick one of several connected personas.
+    private(set) var personaAsk: STPersonaAsk?
     private(set) var theme: STTheme = .fallback
     private(set) var recentChats: [STRecentChat] = []
     private(set) var recentChatsLoaded = false
@@ -369,6 +372,15 @@ final class STRuntime: NSObject {
             if let envelope = try? decoder.decode(STBridgeEnvelope<STSnapshot>.self, from: data) {
                 apply(snapshot: envelope.payload)
             }
+        case "personas":
+            if let envelope = try? decoder.decode(STBridgeEnvelope<STPersonas>.self, from: data) {
+                personas = envelope.payload
+            }
+        case "personaAsk":
+            struct Question: Decodable, Sendable { var ask: STPersonaAsk? }
+            if let envelope = try? decoder.decode(STBridgeEnvelope<Question>.self, from: data) {
+                personaAsk = envelope.payload.ask
+            }
         case "theme":
             if let envelope = try? decoder.decode(STBridgeEnvelope<STThemeSettings>.self, from: data) {
                 theme = envelope.payload.theme
@@ -409,6 +421,7 @@ final class STRuntime: NSObject {
     /// The adapter's message numbers start over with every page load.
     private func forgetHeldMessages() {
         messageMenu = nil
+        personaAsk = nil
         deleteCommit?.cancel()
         if pendingDelete != nil {
             pendingDelete = nil
@@ -418,6 +431,7 @@ final class STRuntime: NSObject {
 
     private func apply(snapshot: STSnapshot) {
         self.snapshot = snapshot
+        personas = snapshot.personas
         theme = snapshot.theme.theme
         background = snapshot.background.flatMap { images.url(forServerPath: $0) }
     }
@@ -666,9 +680,30 @@ final class STRuntime: NSObject {
         await refreshSnapshot()
     }
 
-    func setPersona(_ avatar: String) async {
-        await perform("setPersona", ["avatar": avatar])
-        await refreshSnapshot()
+    /// Switches the persona. With a chat, SillyTavern's auto-lock setting may also lock it to that chat.
+    func setPersona(_ avatar: String, in thread: STThread? = nil) async {
+        var args: [String: Any] = ["avatar": avatar]
+        if let thread { args["thread"] = thread.arguments }
+        await perform("setPersona", args)
+    }
+
+    /// Locks the persona in use, or unlocks it. A chat and its character or group need the open chat.
+    func setPersonaLock(_ lock: PersonaLock, _ on: Bool, for persona: STPersona, in thread: STThread? = nil) async {
+        var args: [String: Any] = ["avatar": persona.avatar, "type": lock.rawValue, "on": on]
+        if lock != .byDefault {
+            guard let thread else { return }
+            args["thread"] = thread.arguments
+        }
+        await perform("setPersonaLock", args)
+    }
+
+    /// Answers SillyTavern's question with one of the connected personas, or with none of them.
+    func answerPersonaAsk(_ persona: STPersona?, remember: Bool = false) async {
+        guard personaAsk != nil else { return }
+        personaAsk = nil
+        var args: [String: Any] = ["remember": remember]
+        if let persona { args["avatar"] = persona.avatar }
+        await perform("answerPersona", args)
     }
 
     func setConnectionProfile(_ id: String) async {

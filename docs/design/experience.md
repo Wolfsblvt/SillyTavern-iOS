@@ -105,7 +105,14 @@ The sliders sheet holds what people tune mid-chat:
 - temperature
 - a link to all AI Response Configuration in SillyTavern
 
-Persona is not a mid-chat control; it lives in Settings.
+The persona is not among these quick controls. The chat's title sheet shows who the user is in this chat, and why, under **You**. It opens the persona page:
+
+- The persona in use and the reason: locked to this chat, connected to the character or group, the default, or only for now. "Only for now" names who is back the next time the chat opens.
+- Three switches, SillyTavern's own locks: **In this chat**, **With** the character or group, and **By default**.
+- All personas, with marks for their locks. A tap switches.
+- **Manage personas in SillyTavern** for descriptions, pictures, lorebooks and backups.
+
+When several personas are connected and SillyTavern is set to allow that, opening the chat asks **Who are you here?** It offers the connected personas, **Remember for this chat**, and **None**.
 
 ### Groups
 Group chats add **Who answers next**: Automatic (SillyTavern's group reply order) or a specific member. A link opens group settings in SillyTavern.
@@ -127,7 +134,7 @@ Full SillyTavern is the live original page of the same session, shown full scree
 
 Settings belong to the app. Everything else, from presets to lorebooks, lives in SillyTavern. The sections:
 
-- **Persona:** pick the active persona; manage personas in SillyTavern.
+- **Persona:** one row that opens the persona page, here without a chat: switch, set the default, or manage personas in SillyTavern.
 - **Appearance:**
   - Look: SillyTavern theme (default) or iOS.
   - In the SillyTavern look, the current Theme and Chat style, each opening SillyTavern.

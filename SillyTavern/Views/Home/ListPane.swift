@@ -59,10 +59,10 @@ struct ListPane: View {
             Button {
                 navigator.showSettings = true
             } label: {
-                AvatarView(url: runtime.personaAvatarURL(runtime.snapshot?.persona), loader: runtime.images, name: runtime.snapshot?.persona?.name ?? "", width: 34)
+                AvatarView(url: runtime.personaAvatarURL(runtime.personas.active), loader: runtime.images, name: runtime.personas.active?.name ?? "", width: 34)
                     .frame(width: 44, height: 44)
             }
-            .accessibilityLabel("\(runtime.snapshot?.persona?.name ?? "Persona"). Persona and settings")
+            .accessibilityLabel("\(runtime.personas.active?.name ?? "Persona"). Persona and settings")
             .accessibilityIdentifier("settings")
         }
         .padding(.horizontal, 16)

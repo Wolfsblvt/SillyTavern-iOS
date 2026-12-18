@@ -6,8 +6,7 @@ import Foundation
 struct STSnapshot: Decodable, Sendable {
     var version: String?
     var userHandle: String?
-    var persona: STPersona?
-    var personas: [STPersona]
+    var personas: STPersonas
     var theme: STThemeSettings
     var background: String?
     /// SillyTavern's "Auto-scroll chat" user setting.
@@ -21,7 +20,63 @@ struct STPersona: Decodable, Identifiable, Hashable, Sendable {
     var avatar: String
     var name: String
     var note: String?
+    /// SillyTavern's three locks: the default, the open chat, and the open chat's character or group.
+    var isDefault = false
+    var inChat = false
+    var withSubject = false
     var id: String { avatar }
+}
+
+/// The user's personas, the one in use, and what the open chat has to do with each.
+struct STPersonas: Decodable, Equatable, Sendable {
+    /// The avatar file name of the persona in use.
+    var current: String?
+    var list: [STPersona] = []
+    /// This SillyTavern reports its locks, so the app can show and change them.
+    var canLock = false
+    /// With several personas connected to a chat, SillyTavern asks which one. Otherwise it takes the first.
+    var asks = false
+
+    var active: STPersona? { list.first { $0.avatar == current } }
+
+    /// Why the persona in use speaks in the open chat.
+    enum Reason: Equatable {
+        case chat, subject, byDefault, unlocked
+        /// Picked by hand against a lock: SillyTavern goes back the next time the chat opens, to the named
+        /// persona or, with several connected ones, to its question.
+        case temporary(next: String?)
+    }
+
+    /// SillyTavern's order: the chat's persona, then the character's or group's, then the default.
+    var reason: Reason? {
+        guard canLock, let active else { return nil }
+        if active.inChat { return .chat }
+        if let locked = list.first(where: \.inChat) { return .temporary(next: locked.name) }
+        if active.withSubject { return .subject }
+        let connected = list.filter(\.withSubject)
+        if !connected.isEmpty { return .temporary(next: connected.count > 1 && asks ? nil : connected[0].name) }
+        if active.isDefault { return .byDefault }
+        if let usual = list.first(where: \.isDefault) { return .temporary(next: usual.name) }
+        return .unlocked
+    }
+}
+
+enum PersonaLock: String, Sendable {
+    case chat, character
+    case byDefault = "default"
+}
+
+/// SillyTavern's question when several personas are connected to the chat that opens.
+struct STPersonaAsk: Decodable, Equatable, Sendable {
+    var personas: [String]
+    var avatar: String?
+    var groupId: String?
+
+    var subject: STSubject? {
+        if let groupId { return .group(groupId) }
+        if let avatar { return .character(avatar) }
+        return nil
+    }
 }
 
 struct STCharacter: Decodable, Identifiable, Hashable, Sendable {
@@ -57,6 +112,11 @@ struct STTag: Decodable, Identifiable, Hashable, Sendable {
 enum STSubject: Hashable, Sendable {
     case character(String)
     case group(String)
+
+    var isGroup: Bool {
+        if case .group = self { return true }
+        return false
+    }
 
     var key: String {
         switch self {

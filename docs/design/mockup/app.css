@@ -248,6 +248,13 @@ mark.cur { background: var(--tint); color: var(--on-tint); }
 [aria-checked="true"] > .switch::after { translate: 20px 0; }
 .row input[type="range"] { flex: 1; min-width: 0; }
 .row output { font-variant-numeric: tabular-nums; color: var(--label2); min-width: 38px; text-align: right; }
+.persona-now { display: flex; align-items: center; gap: 14px; margin: 4px 32px 22px; }
+.persona-now .face.mono { --s: 56px; font-size: 24px; }
+.persona-now b { display: block; font-size: var(--t20, 20px); line-height: 1.25; }
+.persona-now small { display: block; margin-top: 2px; font-size: var(--t13); line-height: 1.35; color: var(--label2); }
+.row .badge { display: inline-grid; place-items: center; }
+.row .badge .i { width: 16px; height: 16px; }
+.fine.lead { margin-top: 0; margin-bottom: 14px; }
 .status { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--ok); }
 .status.mid { background: var(--warn); }
 .status.bad { background: var(--bad); }

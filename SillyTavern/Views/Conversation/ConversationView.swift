@@ -17,6 +17,7 @@ struct ConversationView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
     @State private var sheet: ConversationSheet?
+    @State private var asksPersona = false
     @State private var stageOpen: Bool?
     @State private var composerFocused = false
     @State private var pageFrame: CGRect = .zero
@@ -49,6 +50,20 @@ struct ConversationView: View {
                 .environment(runtime)
                 .environment(navigator)
                 .environment(settings)
+                .paletteStyled(palette)
+        }
+        .task(id: personaQuestion) {
+            guard personaQuestion != nil else {
+                asksPersona = false
+                return
+            }
+            // The sheet that opened this chat has to finish leaving first.
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled { asksPersona = true }
+        }
+        .sheet(isPresented: $asksPersona, onDismiss: { Task { await runtime.answerPersonaAsk(nil) } }) {
+            PersonaAskSheet(subject: subject)
+                .environment(runtime)
                 .paletteStyled(palette)
         }
         .sheet(isPresented: messageMenuBinding) {
@@ -114,6 +129,12 @@ struct ConversationView: View {
             top: max(0, (headerBottom - pageFrame.minY).rounded()),
             bottom: max(0, (pageFrame.maxY - dockTop).rounded())
         )
+    }
+
+    /// SillyTavern's question belongs to this chat, and no other sheet is in the way.
+    private var personaQuestion: STPersonaAsk? {
+        guard sheet == nil, let ask = runtime.personaAsk, ask.subject == subject, navigator.openChatSubject == subject else { return nil }
+        return ask
     }
 
     private var messageMenuBinding: Binding<Bool> {
@@ -197,6 +218,7 @@ private struct ConversationHeader: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("chat-title")
             .accessibilityLabel("\(name), \(runtime.chat.name ?? ""). Chats, search and profile")
             Button {
                 sheet = .ai

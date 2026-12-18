@@ -36,6 +36,8 @@ The first tranche implements this boundary as follows.
 - **Look.** The adapter reports SillyTavern's theme (`power_user` colours, shadow, blur, chat display, avatar style) and the current background. The native palette draws from it, and it updates on SillyTavern's `THEME_UPDATED` and `BACKGROUND_CHANGED` events.
 - **Core changes.** What SillyTavern lacked went into core as small upstream pull requests rather than adapter workarounds ([D16](DECISIONS.md)): `sendChatInput` and `isGenerating` on the context, and the two events. The adapter checks for them and reports a too-old server by name. [Development](DEVELOPMENT.md#minimum-sillytavern) lists them.
 
+- **Personas.** SillyTavern decides which persona speaks: the chat's, then the character's or group's, then the default. The adapter reports each persona's three locks (`getPersonaStates`) and changes them with `setPersonaLockState`, only for the persona in use and only in the chat the app means. When several personas are connected, SillyTavern holds the chat's opening until it has an answer. The adapter passes that question to the app, ends it when the user goes to another chat, and leaves it to SillyTavern's own popup in full SillyTavern.
+
 ## Bridge boundary
 
 Use existing ST extension APIs and actual source before adding thin, deliberately backward-compatible hooks. Source anchors (release branch, inspected during shaping):

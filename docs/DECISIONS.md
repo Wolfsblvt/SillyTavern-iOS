@@ -116,7 +116,7 @@ The SillyTavern look, the iOS look, all themes, text sizes and every function st
 
 ## D14 — Mid-chat controls are the AI configuration; World Info gets its own planning (2026-12-17)
 
-**Decision:** The conversation's quick-access sheet holds the connection profile, sampler preset, reasoning effort and temperature. Persona is switched in Settings, not mid-chat. World Info opens in full SillyTavern until it has its own mobile design.
+**Decision:** The conversation's quick-access sheet holds the connection profile, sampler preset, reasoning effort and temperature. Persona is switched in Settings, not mid-chat. ([D19](#d19--persona-connections-are-part-of-the-first-app-2026-12-18) adds the chat's title sheet as a second way in.) World Info opens in full SillyTavern until it has its own mobile design.
 
 **Why:** Wolf: "Connection profile and AI sampler settings is the most obvious one. People regularly tune those." And: "Persona, I don't think get switched that often in a chat tbh." He also said World Info "is basically the heart of ST" and "we likely have to do this in a separate big planning session."
 
@@ -155,3 +155,13 @@ The SillyTavern look, the iOS look, all themes, text sizes and every function st
 **Rejected:** `WebPage` (iOS 26 only, no reparenting). A SillyTavern extension as the adapter: a per-server install step, and a version skew between app and extension. An iOS 17 floor: it would need fallbacks for the design's tab, text-selection and container APIs for a shrinking set of devices.
 
 **Current consequence:** The bundle identifier is `com.wolfsblvt.sillytavern`, provisional until the Wolf Ops signing lane confirms it. The adapter's needed core APIs set the minimum SillyTavern version ([D16](#d16--change-sillytavern-core-instead-of-working-around-it-2026-12-17)).
+
+## D19 — Persona connections are part of the first app (2026-12-18)
+
+**Decision:** The app shows and changes SillyTavern's persona locks natively: for the chat, for the character or group, and the default. It also puts SillyTavern's question when several personas are connected. The way in is the chat's title sheet and Settings, not the quick-access sheet.
+
+**Why:** Wolf asked whether the app uses "the sophisticated ST system that I have built to connect Persona to characters", and then: "Yeah, those connections should be in the first prototype, that makes sense." Persona switching stays out of the quick-access sheet because he had said it doesn't happen often in a chat. The title sheet already answers which chat this is, so who the user is in it belongs there.
+
+**Standing:** Wolf settled that the connections belong in the first app. The form of the page and the question is Tala's design. Wolf was shown it on 2026-12-18, and it remains open to his changes.
+
+**Current consequence:** The app needs the persona events and state from [SillyTavern#6430](https://github.com/SillyTavern/SillyTavern/pull/6430). With an older SillyTavern it only switches personas.

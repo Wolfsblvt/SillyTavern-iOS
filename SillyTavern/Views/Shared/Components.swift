@@ -234,6 +234,7 @@ struct SearchField: View {
 struct SheetHeader: View {
     var title: String
     var back: (() -> Void)?
+    var closeLabel = "Done"
     @Environment(\.dismiss) private var dismiss
     @Environment(\.closeSheet) private var closeSheet
     @Environment(\.palette) private var palette
@@ -252,7 +253,7 @@ struct SheetHeader: View {
             Spacer()
             Text(title).font(palette.font(.section)).lineLimit(1)
             Spacer()
-            Button("Done") { (closeSheet ?? { dismiss() })() }
+            Button(closeLabel) { (closeSheet ?? { dismiss() })() }
                 .font(palette.font(.body).weight(.semibold))
                 .frame(minWidth: 44, minHeight: 44)
         }
@@ -264,6 +265,7 @@ struct SheetHeader: View {
 struct PaletteSheet<Content: View>: View {
     var title: String
     var back: (() -> Void)?
+    var closeLabel = "Done"
     @ViewBuilder var content: () -> Content
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
@@ -271,7 +273,7 @@ struct PaletteSheet<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(title: title, back: back)
+            SheetHeader(title: title, back: back, closeLabel: closeLabel)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     content()

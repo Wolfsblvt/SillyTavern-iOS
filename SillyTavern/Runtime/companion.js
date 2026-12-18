@@ -74,18 +74,22 @@
     }
 
     async function personas() {
-        const { user_avatar } = await load('scripts/personas.js');
+        // Without getPersonaStates (an older SillyTavern) the app only switches personas.
+        const { user_avatar, getPersonaStates } = await load('scripts/personas.js');
         const p = ctx().powerUserSettings;
-        const list = Object.entries(p.personas ?? {}).map(([avatar, name]) => ({
-            avatar, name: String(name), note: stripHtml(p.persona_descriptions?.[avatar]?.description ?? '').slice(0, 120) || null,
-        }));
-        return { current: list.find((x) => x.avatar === user_avatar) ?? null, list };
+        const list = Object.entries(p.personas ?? {}).map(([avatar, name]) => {
+            const states = getPersonaStates?.(avatar);
+            return {
+                avatar, name: String(name), note: stripHtml(p.persona_descriptions?.[avatar]?.description ?? '').slice(0, 120) || null,
+                isDefault: !!states?.default, inChat: !!states?.locked.chat, withSubject: !!states?.locked.character,
+            };
+        });
+        return { current: list.some((x) => x.avatar === user_avatar) ? user_avatar : null, list, canLock: !!getPersonaStates, asks: !!p.persona_allow_multi_connections };
     }
 
     async function snapshot() {
         const c = ctx();
         const tagName = new Map(c.tags.map((t) => [t.id, t.name]));
-        const people = await personas();
         let version = null;
         try {
             version = (await (await fetch(moduleUrl('version'))).json())?.pkgVersion ?? null;
@@ -93,8 +97,7 @@
         return {
             version,
             userHandle: null,
-            persona: people.current,
-            personas: people.list,
+            personas: await personas(),
             theme: themeSettings(),
             background: backgroundUrl(),
             // SillyTavern's own "Auto-scroll chat": follow a streaming reply; scrolling up pauses it.
@@ -172,6 +175,8 @@
     /** Runs one chat switch at a time, so quick taps end on the chat tapped last, and answers with the chat it ended on. */
     function switchChat(change) {
         switching++;
+        // Going to another chat ends an open persona question, or this would wait behind it.
+        if (personaAsk) settlePersonaAsk(null);
         const run = lastSwitch.then(change).finally(() => { switching--; });
         lastSwitch = run.catch(() => {});
         return run.then(chatState);
@@ -617,6 +622,55 @@
         await setUserAvatar(avatar, { toastPersonaNameChange: false });
     }
 
+    /** Locks the persona in use to the open chat, its character or group, or as the default; or unlocks it. */
+    async function setPersonaLock({ avatar, type, on }) {
+        const module = await load('scripts/personas.js');
+        if (module.user_avatar !== avatar) throw new Error('SillyTavern uses a different persona now, so nothing was changed.');
+        await module.setPersonaLockState(on, type);
+    }
+
+    // Several personas are connected to the chat that opens. SillyTavern waits for an answer before it picks one.
+    let personaAsk = null;
+
+    const postPersonaAsk = () => post('personaAsk', { ask: personaAsk?.ask ?? null });
+
+    function settlePersonaAsk(answer) {
+        const asked = personaAsk;
+        personaAsk = null;
+        asked?.resolve(answer);
+        postPersonaAsk();
+    }
+
+    async function onPersonaSelectionRequested(request) {
+        // Full SillyTavern asks with its own popup.
+        if (document.body.classList.contains('st-companion-full')) return;
+        if (personaAsk) settlePersonaAsk(null);
+        // Another chat is already waiting to open.
+        if (switching > 1) {
+            request.selected = null;
+            return;
+        }
+        const chatId = ctx().getCurrentChatId();
+        const { type, id } = request.connection ?? {};
+        const answer = await new Promise((resolve) => {
+            const ask = { personas: request.personas, avatar: type === 'character' ? id : null, groupId: type === 'group' ? String(id) : null };
+            personaAsk = { ask, chatId, resolve };
+            postPersonaAsk();
+        });
+        if (answer === undefined) return;
+        request.selected = answer?.avatar ?? null;
+        if (answer?.avatar && answer.remember && ctx().getCurrentChatId() === chatId) {
+            await setPersona({ avatar: answer.avatar });
+            await setPersonaLock({ avatar: answer.avatar, type: 'chat', on: true });
+        }
+    }
+
+    /** The app's answer: one of the personas, or none of them. */
+    function answerPersona({ avatar = null, remember = false }) {
+        if (avatar && !personaAsk?.ask.personas.includes(avatar)) throw new Error('SillyTavern isn\'t asking for a persona any more.');
+        if (personaAsk) settlePersonaAsk({ avatar, remember });
+    }
+
     async function setConnectionProfile({ id }) {
         const profile = (ctx().extensionSettings.connectionManager?.profiles ?? []).find((p) => p.id === id);
         if (!profile) throw new Error('That connection profile no longer exists.');
@@ -669,6 +723,8 @@
     function setPresentation({ mode, panel, options: next }) {
         if (next) options = next;
         const companion = mode !== 'full';
+        // Full SillyTavern takes over an open question with its own popup.
+        if (!companion && personaAsk) settlePersonaAsk(undefined);
         keepReadingPosition(() => {
             document.body.classList.toggle('st-companion', companion);
             document.body.classList.toggle('st-companion-full', !companion);
@@ -755,7 +811,7 @@
         newSwipe, startDelete, cancelDelete, finishDelete, setInsets,
         runQuickReply: ({ set, id }) => window.quickReplyApi.executeQuickReply(set, Number(id)),
         setQuickReplyPinned,
-        messageAction, editMessage, setFavourite, setPersona,
+        messageAction, editMessage, setFavourite, setPersona, setPersonaLock, answerPersona,
         setConnectionProfile, setPreset,
         setReasoningEffort: ({ value }) => setControl('#openai_reasoning_effort', value),
         setTemperature: ({ value }) => setControl(ctx().mainApi === 'openai' ? '#temp_openai' : '#temp_textgenerationwebui', value),
@@ -805,6 +861,7 @@
         }
         const pushRecent = debounce(() => post('recentChanged', {}), 400);
         const pushSnapshot = debounce(async () => post('snapshot', await snapshot()), 400);
+        const pushPersonas = debounce(async () => post('personas', await personas()), 60);
         const pushAI = debounce(() => post('aiConfig', aiConfig()), 200);
 
         for (const type of [
@@ -820,9 +877,13 @@
             if (type) c.eventSource.on(type, pushRecent);
         }
         for (const type of [types.CHARACTER_EDITED, types.CHARACTER_DELETED, types.CHARACTER_RENAMED, types.CHARACTER_PAGE_LOADED,
-            types.GROUP_UPDATED, types.PERSONA_CHANGED, types.PERSONA_CREATED, types.PERSONA_UPDATED, types.PERSONA_DELETED,
-            types.PERSONA_RENAMED]) {
+            types.GROUP_UPDATED]) {
             if (type) c.eventSource.on(type, pushSnapshot);
+        }
+        // Which persona speaks and why also depends on the chat that is open.
+        for (const type of [types.PERSONA_CHANGED, types.PERSONA_CREATED, types.PERSONA_UPDATED, types.PERSONA_DELETED,
+            types.PERSONA_RENAMED, types.PERSONA_LOCK_CHANGED, types.CHAT_CHANGED]) {
+            if (type) c.eventSource.on(type, pushPersonas);
         }
         for (const type of [types.CONNECTION_PROFILE_LOADED, types.PRESET_CHANGED, types.OAI_PRESET_CHANGED_AFTER,
             types.MAIN_API_CHANGED, types.CHATCOMPLETION_SOURCE_CHANGED, types.SETTINGS_UPDATED]) {
@@ -837,6 +898,8 @@
         setPresentation({ mode: 'companion' });
         post('ready', await snapshot());
         pushChat();
+        // SillyTavern can open its last chat, and ask, before the app is ready for it.
+        if (personaAsk) postPersonaAsk();
     }
 
     window.STCompanion = { call };
@@ -856,6 +919,13 @@
         if (started || !window.SillyTavern?.getContext) return;
         started = true;
         const { eventSource, eventTypes } = ctx();
+        if (eventTypes.PERSONA_SELECTION_REQUESTED) {
+            eventSource.on(eventTypes.PERSONA_SELECTION_REQUESTED, onPersonaSelectionRequested);
+            // An open question ends with the chat it was asked for.
+            eventSource.on(eventTypes.CHAT_CHANGED, () => {
+                if (personaAsk && personaAsk.chatId !== ctx().getCurrentChatId()) settlePersonaAsk(null);
+            });
+        }
         eventSource.on(eventTypes.APP_READY, () => {
             clearInterval(wait);
             clearInterval(alive);

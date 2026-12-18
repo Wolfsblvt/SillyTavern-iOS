@@ -80,10 +80,11 @@ The adapter checks for the core APIs it relies on. When they are missing, the ap
 - the `forceChId` option of `sendChatInput`, for Who answers next in group chats ([SillyTavern#6409](https://github.com/SillyTavern/SillyTavern/pull/6409)). The adapter can't detect it; an older SillyTavern ignores the choice and uses the group's reply order.
 - the `EXPRESSION_UPDATED` event of Character Expressions, for sprites on the stage ([SillyTavern#6410](https://github.com/SillyTavern/SillyTavern/pull/6410)). Without it the stage shows the card art and the page keeps SillyTavern's own sprite.
 - the `all` option of `/api/chats/search`, for finding messages in every chat ([SillyTavern#6428](https://github.com/SillyTavern/SillyTavern/pull/6428)). An older SillyTavern answers with no matches, so search finds names only.
+- the `PERSONA_LOCK_CHANGED` and `PERSONA_SELECTION_REQUESTED` events and the exported `getPersonaStates`, for persona locks and the question which persona to use ([SillyTavern#6430](https://github.com/SillyTavern/SillyTavern/pull/6430)). Without them the app only switches personas, and SillyTavern asks with its own popup.
 
-The first three were merged into SillyTavern's `staging` on 2026-12-17; #6408, #6409, #6410 and #6428 are open. None is in a release yet. Until they are merged, the workflow tests `staging` with those pull requests merged in, through `serve-sillytavern.sh`'s `ST_BRANCHES` (`staging pull/6408/head pull/6409/head pull/6410/head pull/6428/head`); after they merge, `staging` alone is enough. The minimum supported version is the first release that ships all seven ([D16](DECISIONS.md)).
+The first three were merged into SillyTavern's `staging` on 2026-12-17; #6408, #6409, #6410, #6428 and #6430 are open. None is in a release yet. Until they are merged, the workflow tests `staging` with those pull requests merged in, through `serve-sillytavern.sh`'s `ST_BRANCHES` (`staging pull/6408/head pull/6409/head pull/6410/head pull/6428/head pull/6430/head`); after they merge, `staging` alone is enough. The minimum supported version is the first release that ships all eight ([D16](DECISIONS.md)).
 
-The fixture gives Mirelle Vance three generated sprites, and the prepared settings set Character Expressions' fallback expression to `joy`, since the test instance has no classifier.
+The fixture gives Mirelle Vance three generated sprites, and the prepared settings set Character Expressions' fallback expression to `joy`, since the test instance has no classifier. They also add two personas, Sam and Ser Halden, both connected to Kestrel, so opening Kestrel's chat asks which one to use.
 
 ## Fonts
 
