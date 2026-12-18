@@ -9,6 +9,7 @@ This document orients a new contributor to the repository's current durable stru
 - [VISION.md](VISION.md): founding product meaning and destination.
 - [DIRECTION.md](DIRECTION.md): initial current orientation while workplace owns the implementation plan.
 - [ARCHITECTURE.md](ARCHITECTURE.md): runtime, bridge, rendering, trust and notifications.
+- [extension-support.md](extension-support.md): how SillyTavern extensions fare in the app, and the proposed layer for them.
 - [DECISIONS.md](DECISIONS.md): consequential decisions and unresolved specifics.
 - [DESIGN.md](DESIGN.md): the accepted visual system, in the portable DESIGN.md format.
 - [design/](design/README.md): the ratified app design: the experience, the implementation handoff, and `design/mockup/`, the interactive reference with its own small preview server. The mockup is a design artifact, not app source.
@@ -22,6 +23,6 @@ The app:
 - `Config/Info.plist`: the app's Info.plist.
 - `testing/fixtures/`: synthetic SillyTavern content and a mock model for live testing.
 - `scripts/`: `ci-ios.sh`, the test command; `build-unsigned-ipa.sh`, the unsigned device build the Wolf Ops lane signs; and the font conversion.
-- `.github/workflows/ios.yml`: the manually dispatched macOS build and test.
+- `.github/workflows/ios.yml`: the macOS build and test, on every pull request and push to `main`. `.github/dependabot.yml` keeps its pinned actions current.
 
 Core SillyTavern changes belong in SillyTavern's own repository, as small pull requests against `staging` ([D16](DECISIONS.md)). An operated notification sender, if chosen, requires its own coherent ownership and deployment decision.
