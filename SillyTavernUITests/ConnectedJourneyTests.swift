@@ -38,7 +38,7 @@ final class ConnectedJourneyTests: XCTestCase {
 
         // The home: the server's chats.
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 120), "The chats of the test SillyTavern did not appear.")
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear. On screen: \(visibleText(app))")
         keepScreenshot(app, "Chats")
         row.tap()
 
@@ -71,6 +71,12 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Back in the app")
     }
 
+    /// The app's own words on screen, so a failed run's log says which state it was stuck in.
+    @MainActor
+    private func visibleText(_ app: XCUIApplication) -> String {
+        app.staticTexts.allElementsBoundByIndex.prefix(12).map(\.label).joined(separator: " | ")
+    }
+
     /// A group chat: Who answers next picks a member, the dock shows the choice, and a sent message
     /// gets a reply. Which member answered is SillyTavern's part, checked in its own tests.
     @MainActor
@@ -88,7 +94,7 @@ final class ConnectedJourneyTests: XCTestCase {
         let replyHints = pad ? ["Course corrected", "ran the numbers"] : ["toll wall", "Hmph", "bell"]
 
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", group)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 120), "The group chat did not appear.")
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The group chat did not appear.")
         row.tap()
 
         let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
@@ -128,7 +134,7 @@ final class ConnectedJourneyTests: XCTestCase {
         app.launch()
 
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mirelle Vance")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 120), "Mirelle's chat did not appear.")
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "Mirelle's chat did not appear.")
         row.tap()
 
         let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch

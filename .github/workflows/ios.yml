@@ -25,8 +25,14 @@ env:
 
 jobs:
   test:
+    name: test (${{ matrix.family }})
+    strategy:
+      # One runner each, so they run side by side and a failure on one keeps the other's result.
+      fail-fast: false
+      matrix:
+        family: [phone, pad]
     runs-on: xcode-27
-    timeout-minutes: 85
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,13 +46,14 @@ jobs:
         run: ./testing/fixtures/serve-sillytavern.sh
         env:
           # Staging plus the core pull requests the app relies on before they merge:
-          # SillyTavern/SillyTavern#6408 (attachments), #6409 (group speaker) and #6410 (expression event).
-          ST_BRANCHES: staging pull/6408/head pull/6409/head pull/6410/head
+          # SillyTavern/SillyTavern#6408 (attachments), #6409 (group speaker), #6410 (expression event)
+          # and #6428 (search in all chats).
+          ST_BRANCHES: staging pull/6408/head pull/6409/head pull/6410/head pull/6428/head
 
-      - name: Test on the iPhone Duo and an iPad simulator
+      - name: Test on the simulator
         # Below the job's timeout, so a stuck run still keeps its log and results.
-        timeout-minutes: 75
-        run: ./scripts/ci-ios.sh
+        timeout-minutes: 65
+        run: ./scripts/ci-ios.sh ${{ matrix.family }}
         env:
           ST_SERVER_URL: http://127.0.0.1:8011
 
@@ -54,7 +61,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ios-test-results
+          name: ios-test-results-${{ matrix.family }}
           path: artifacts/test/
           retention-days: 7
           if-no-files-found: ignore

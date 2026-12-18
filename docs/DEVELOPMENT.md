@@ -11,7 +11,7 @@ This guide is the development entry point for the app. It explains how the code 
 
 ## Build and test
 
-The one root command builds the app without signing and runs its unit and UI tests on the iPhone Duo simulator (or the newest iPhone) and the newest iPad Pro, side by side:
+The one root command builds the app without signing and runs its unit and UI tests on the iPhone Duo simulator (or the newest iPhone), then on the newest iPad Pro. `phone` or `pad` as its argument runs only that one:
 
 ```sh
 ./scripts/ci-ios.sh
@@ -19,7 +19,7 @@ The one root command builds the app without signing and runs its unit and UI tes
 
 Results land in `artifacts/test/`: the `.xcresult` bundle, the build log and the UI tests' screenshots in `screenshots/`. With `ST_SERVER_URL` set to a test SillyTavern, the UI tests run the connected journey on each device in turn: the server's chats, a conversation, a sent message and its streamed reply in SillyTavern's transcript, then full SillyTavern and back on the same page, and a group chat where Who answers next picks a member. Without it they check only the connect screen. To get that SillyTavern on a Mac, run `./testing/fixtures/serve-sillytavern.sh` first: it clones SillyTavern with the [core changes the app needs](#minimum-sillytavern) into a temporary folder, prepares it with `prepare-sillytavern.mjs`, starts it on port 8011 with the mock model and seeds the synthetic content.
 
-Without a Mac, the [`ios.yml`](../.github/workflows/ios.yml) workflow does both on GitHub's macOS runners for every pull request and every push to `main`. Changes only to `docs/` or Markdown files don't start it. To run it on a branch without a pull request:
+Without a Mac, the [`ios.yml`](../.github/workflows/ios.yml) workflow does both on GitHub's macOS runners, with one runner for the iPhone and one for the iPad, for every pull request and every push to `main`. Changes only to `docs/` or Markdown files don't start it. To run it on a branch without a pull request:
 
 ```powershell
 gh workflow run ios.yml --ref <branch>
@@ -29,7 +29,7 @@ gh workflow run ios.yml --ref <branch>
 gh run watch --exit-status
 ```
 
-The run keeps `artifacts/test/` as the `ios-test-results` artifact for seven days. The repository is public, so runs are free.
+The run keeps `artifacts/test/` as the artifacts `ios-test-results-phone` and `ios-test-results-pad` for seven days. When a test fails, its log also shows the test SillyTavern's last messages. The repository is public, so runs are free.
 
 ## Device builds
 
@@ -79,8 +79,9 @@ The adapter checks for the core APIs it relies on. When they are missing, the ap
 - `getContext().attachFiles`, `getPendingFileAttachments` and `clearPendingFileAttachments` for the composer's attachments ([SillyTavern#6408](https://github.com/SillyTavern/SillyTavern/pull/6408))
 - the `forceChId` option of `sendChatInput`, for Who answers next in group chats ([SillyTavern#6409](https://github.com/SillyTavern/SillyTavern/pull/6409)). The adapter can't detect it; an older SillyTavern ignores the choice and uses the group's reply order.
 - the `EXPRESSION_UPDATED` event of Character Expressions, for sprites on the stage ([SillyTavern#6410](https://github.com/SillyTavern/SillyTavern/pull/6410)). Without it the stage shows the card art and the page keeps SillyTavern's own sprite.
+- the `all` option of `/api/chats/search`, for finding messages in every chat ([SillyTavern#6428](https://github.com/SillyTavern/SillyTavern/pull/6428)). An older SillyTavern answers with no matches, so search finds names only.
 
-The first three were merged into SillyTavern's `staging` on 2026-12-17; #6408, #6409 and #6410 are open. None is in a release yet. Until they are merged, the workflow tests `staging` with those pull requests merged in, through `serve-sillytavern.sh`'s `ST_BRANCHES` (`staging pull/6408/head pull/6409/head pull/6410/head`); after they merge, `staging` alone is enough. The minimum supported version is the first release that ships all six ([D16](DECISIONS.md)).
+The first three were merged into SillyTavern's `staging` on 2026-12-17; #6408, #6409, #6410 and #6428 are open. None is in a release yet. Until they are merged, the workflow tests `staging` with those pull requests merged in, through `serve-sillytavern.sh`'s `ST_BRANCHES` (`staging pull/6408/head pull/6409/head pull/6410/head pull/6428/head`); after they merge, `staging` alone is enough. The minimum supported version is the first release that ships all seven ([D16](DECISIONS.md)).
 
 The fixture gives Mirelle Vance three generated sprites, and the prepared settings set Character Expressions' fallback expression to `joy`, since the test instance has no classifier.
 
