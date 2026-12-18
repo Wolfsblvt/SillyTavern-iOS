@@ -1463,6 +1463,12 @@
         // iOS cuts the page's connections soon after the user leaves the app. With this, the server finishes a reply
         // meanwhile and the page picks it up on return, for this page only (SillyTavern#6439).
         c.overrideReplyRecovery?.(true);
+        // The app asks iOS to wait for these while the page is suspended, so it can say that a reply is ready.
+        if (c.getPendingReplies) {
+            const pushPending = () => post('pendingReplies', { replies: c.getPendingReplies(), headers: c.getRequestHeaders() });
+            c.eventSource.on(types.PENDING_REPLIES_CHANGED, pushPending);
+            pushPending();
+        }
         setPresentation({ mode: 'companion' });
         post('ready', await snapshot());
         pushChat();

@@ -89,6 +89,15 @@ final class STRuntime: NSObject {
     private(set) var recentChatsLoaded = false
     private(set) var chat: STChatState = .none
     private(set) var quickReplies: [STQuickReplySet] = []
+    /// Replies the server finishes without the page.
+    private var pendingReplies = STPendingReplies()
+    /// The same as requests that end when the reply is there, ready for when the user leaves the app.
+    private var replyRequests: [ReplyRequest] = []
+    /// What to tell the user about while they are away from the app; nil while they are in it.
+    private var away: (replies: Bool, failures: Bool)?
+    /// A reply was still being written when the app went to the background.
+    private var leftDuringReply = false
+    private var backgroundTime = UIBackgroundTaskIdentifier.invalid
     private(set) var commands: [STCommand] = []
     private(set) var macros: [STMacro] = []
     private(set) var aiConfig: STAIConfig?
@@ -232,7 +241,26 @@ final class STRuntime: NSObject {
         }
     }
 
+    private func reopenChat() {
+        guard let reopen = reopenAfterLoad else { return }
+        Task {
+            await open(reopen.subject, chatFile: reopen.chatId)
+            reopenAfterLoad = nil
+        }
+    }
+
+    /// Opens a chat now, or as soon as SillyTavern is there.
+    func openOnceReady(_ subject: STSubject, chatFile: String) {
+        if bridge.origin != nil, phase == .ready {
+            Task { await open(subject, chatFile: chatFile) }
+        } else {
+            reopenAfterLoad = (subject, chatFile)
+        }
+    }
+
     func disconnect() {
+        endBackgroundTime()
+        ReplyWaiter.shared.stop()
         readyTimeout?.cancel()
         offlineRetry?.cancel()
         network.cancel()
@@ -257,6 +285,7 @@ final class STRuntime: NSObject {
                 guard phase == .offline else { return }
                 offlineRetry?.cancel()
                 phase = .ready
+                reopenChat()
                 await refreshAll()
             } else {
                 goOffline()
@@ -324,6 +353,80 @@ final class STRuntime: NSObject {
         }
     }
 
+    // MARK: Replies while the user is away
+
+    /// The user is leaving the app, or only looks at something over it. From here on iOS waits for the replies.
+    func leave(notifyReplies: Bool, notifyFailures: Bool) {
+        guard away == nil, notifyReplies || notifyFailures else { return }
+        away = (notifyReplies, notifyFailures)
+        waitForReplies()
+    }
+
+    /// Keeps the page going for as long as iOS allows, about half a minute. Many replies are done by then.
+    func enterBackground() {
+        guard chat.generating || !pendingReplies.replies.isEmpty else { return }
+        leftDuringReply = true
+        guard backgroundTime == .invalid else { return }
+        backgroundTime = UIApplication.shared.beginBackgroundTask(withName: "Reply") { [weak self] in
+            MainActor.assumeIsolated { self?.endBackgroundTime() }
+        }
+    }
+
+    /// The user is back. Says whether a reply was being written when they left.
+    func comeBack() -> Bool {
+        defer { leftDuringReply = false }
+        away = nil
+        endBackgroundTime()
+        ReplyWaiter.shared.stop()
+        ReplyNotifications.shared.clear()
+        return leftDuringReply
+    }
+
+    /// Nothing is being written any longer. SillyTavern gets a moment to save the chat.
+    private func endBackgroundTimeSoon() {
+        guard backgroundTime != .invalid, !chat.generating, pendingReplies.replies.isEmpty else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            if !chat.generating, pendingReplies.replies.isEmpty { endBackgroundTime() }
+        }
+    }
+
+    private func endBackgroundTime() {
+        guard backgroundTime != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTime)
+        backgroundTime = .invalid
+    }
+
+    private func apply(pending: STPendingReplies) {
+        pendingReplies = pending
+        replyRequests = []
+        guard !pending.replies.isEmpty else {
+            endBackgroundTimeSoon()
+            return
+        }
+        Task {
+            let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+            guard pendingReplies == pending else { return }
+            replyRequests = pending.replies.map { reply in
+                let group = reply.groupId.map { name(of: .group($0)) }
+                let ticket = ReplyTicket(reply, server: profile.id, speaker: character(reply.avatar)?.name ?? group ?? "SillyTavern", group: group)
+                return ReplyRequest(ticket: ticket, server: profile.url, headers: pending.headers, cookies: cookies)
+            }
+            // SillyTavern may ask for the reply only after the user has left.
+            waitForReplies()
+        }
+    }
+
+    private func waitForReplies() {
+        guard let away else { return }
+        ReplyWaiter.shared.wait(for: replyRequests.map { request in
+            var request = request
+            request.ticket.announcesReply = away.replies
+            request.ticket.announcesFailure = away.failures
+            return request
+        })
+    }
+
     // MARK: Presentation
 
     func setPresentation(_ presentation: PagePresentation, panel: String? = nil) {
@@ -367,12 +470,7 @@ final class STRuntime: NSObject {
             setPresentation(presentation)
             shareDraftSoon()
             Task { await refreshAll() }
-            if let reopen = reopenAfterLoad {
-                Task {
-                    await open(reopen.subject, chatFile: reopen.chatId)
-                    reopenAfterLoad = nil
-                }
-            }
+            reopenChat()
         case "loading":
             if phase == .loading || phase == .reconnecting { armReadyTimeout(stillLoading: true) }
         case "notice":
@@ -431,6 +529,10 @@ final class STRuntime: NSObject {
             if let envelope = try? decoder.decode(STBridgeEnvelope<STChatState>.self, from: data) {
                 apply(chat: envelope.payload)
             }
+        case "pendingReplies":
+            if let envelope = try? decoder.decode(STBridgeEnvelope<STPendingReplies>.self, from: data) {
+                apply(pending: envelope.payload)
+            }
         case "recentChanged":
             Task { await refreshRecentChats() }
         case "aiConfig":
@@ -453,6 +555,7 @@ final class STRuntime: NSObject {
     private func apply(chat state: STChatState) {
         let changedChat = state.thread != chat.thread
         chat = state
+        endBackgroundTimeSoon()
         if changedChat {
             nextSpeaker = nil
             messageMenu = nil

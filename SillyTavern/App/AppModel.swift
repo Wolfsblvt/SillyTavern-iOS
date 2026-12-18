@@ -60,6 +60,17 @@ final class AppModel {
         servers.deactivate()
     }
 
+    /// Opens the chat a notification was about, on its own server.
+    func open(_ ticket: ReplyTicket, wide: Bool) {
+        guard let profile = servers.servers.first(where: { $0.id == ticket.server }), let subject = ticket.subject else { return }
+        switchTo(profile)
+        navigator.showSettings = false
+        // After a fresh start the layout hasn't told the navigator yet.
+        navigator.wide = wide
+        navigator.show(.chat(subject), fromList: true)
+        runtime?.openOnceReady(subject, chatFile: ticket.chatId)
+    }
+
     private func start(_ profile: ServerProfile) {
         runtime?.disconnect()
         navigator = Navigator()

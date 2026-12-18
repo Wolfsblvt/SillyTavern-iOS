@@ -165,3 +165,15 @@ The SillyTavern look, the iOS look, all themes, text sizes and every function st
 **Standing:** Wolf settled that the connections belong in the first app. The form of the page and the question is Tala's design. Wolf was shown it on 2026-12-18, and it remains open to his changes.
 
 **Current consequence:** The app needs the persona events and state from [SillyTavern#6430](https://github.com/SillyTavern/SillyTavern/pull/6430). With an older SillyTavern it only switches personas.
+
+## D20 — Reply notifications without a push service (2026-12-18)
+
+**Decision:** "The reply is ready" comes from the app itself. iOS holds a background download open against the user's own server until the reply ends, then wakes the app, which posts a local notification. No Apple push, no sender and no relay take part.
+
+**Why:** [D04](#d04--notification-capability-without-changing-sts-product-identity-2026-12-17) expected an authorized Apple push sender. That would be a service somebody has to run and pay for, that learns when people chat, and that independently built apps couldn't use. For replies the app itself requested, the server already keeps the answer, so waiting for it needs nothing new between the user and their server.
+
+**Alternatives:** A push relay stays the way for notifications that start elsewhere, such as a message written from another device. Keeping the app awake with silent audio or location would misuse those permissions.
+
+**Standing:** Tala's choice of route within D04, on 2026-12-18. Wolf had asked for a focus on generation while the app is minimized. D04's push sender remains open and unbuilt.
+
+**Current consequence:** Nothing arrives after the user swipes the app away, or while the phone can't reach the server. The notification never shows the reply's text. The design's third switch, "only when I've left the chat", has no case yet: SillyTavern doesn't change chats while it writes, so the two switches say "when you've left the app".

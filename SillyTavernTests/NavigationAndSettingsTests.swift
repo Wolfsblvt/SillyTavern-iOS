@@ -47,8 +47,11 @@ struct NavigationAndSettingsTests {
         settings.look = .system
         settings.avatarsOnEveryMessage = true
         settings.dragToSwipe = false
+        #expect(settings.notifyReplies && settings.notifyFailures)
+        settings.notifyFailures = false
         let reloaded = AppSettings(defaults: defaults)
         #expect(reloaded.look == .system)
+        #expect(reloaded.notifyReplies && !reloaded.notifyFailures)
         let options = reloaded.pageOptions(dark: true)
         #expect(options["look"] as? String == "system")
         #expect(options["dark"] as? Bool == true)

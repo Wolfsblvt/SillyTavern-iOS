@@ -17,6 +17,8 @@ final class AppSettings {
     var colourQuotes: Bool { didSet { save() } }
     var dragToSwipe: Bool { didSet { save() } }
     var edgeBack: Bool { didSet { save() } }
+    var notifyReplies: Bool { didSet { save() } }
+    var notifyFailures: Bool { didSet { save() } }
 
     private let defaults: UserDefaults
 
@@ -29,6 +31,8 @@ final class AppSettings {
         colourQuotes = defaults.object(forKey: "quotes") as? Bool ?? true
         dragToSwipe = defaults.object(forKey: "dragSwipe") as? Bool ?? true
         edgeBack = defaults.object(forKey: "edgeBack") as? Bool ?? true
+        notifyReplies = defaults.object(forKey: "notifyReplies") as? Bool ?? true
+        notifyFailures = defaults.object(forKey: "notifyFailures") as? Bool ?? true
     }
 
     private func save() {
@@ -39,6 +43,8 @@ final class AppSettings {
         defaults.set(colourQuotes, forKey: "quotes")
         defaults.set(dragToSwipe, forKey: "dragSwipe")
         defaults.set(edgeBack, forKey: "edgeBack")
+        defaults.set(notifyReplies, forKey: "notifyReplies")
+        defaults.set(notifyFailures, forKey: "notifyFailures")
     }
 
     /// What the page needs to know to present the transcript the way these settings ask.

@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This describes the companion's architectural boundary and how the first tranche implements it: one retained SillyTavern page per server, the app-injected adapter and its bridge, presentation modes, trust and lifecycle. It records what must remain true, what can change after implementation evidence, and where ownership lies. Notifications remain design only.
+This describes the companion's architectural boundary and how the first tranche implements it: one retained SillyTavern page per server, the app-injected adapter and its bridge, presentation modes, trust and lifecycle. It records what must remain true, what can change after implementation evidence, and where ownership lies. Notifications from outside the app's own replies remain design only.
 
 ## One SillyTavern runtime
 
@@ -67,6 +67,12 @@ A reply outlives a lost connection. iOS suspends the page soon after the user le
 Long histories load the way SillyTavern loads them, with its Show more messages.
 
 ## Notifications
+
+**As built: "the reply is ready", without a push service ([D20](DECISIONS.md)).** The page reports the replies it waits for ([SillyTavern#6445](https://github.com/SillyTavern/SillyTavern/pull/6445)). When the user leaves the app in the middle of one, the app gives iOS a background download of that reply from the user's own server, with the page's session cookies and headers. The server answers once the reply is finished. iOS keeps the download open while the app is suspended, wakes the app at the end, and the app posts a local notification: who replied, and that the reply is ready or couldn't be generated, never its text. Tapping it opens that chat on its server. The download starts while the app is still inactive, because iOS puts off what is requested from the background. Coming back cancels it. Once on the way out, the app also asks iOS for the half minute it grants, so short replies finish in the page itself. Permission is asked on the first return from a reply that was still being written.
+
+Its limits: only replies this app requested; nothing after the user swipes the app away in the app switcher, as iOS then cancels its downloads; nothing while the phone can't reach the server. A connection that fails for good is not reported as a failed reply.
+
+**Still design: notifications that start elsewhere,** such as a message from another device or an extension's event.
 
 The accepted feature is mobile-native notifications, independent of any eventual native implementation of a setting panel. Keep upstream changes small, backwards-compatible, and owned by the core repository. Define meaningful events first: reply/message committed when the app is not active, generation completion or failure where the actual backend/runtime can observe it, and opt-in event notifications that map to a real chat. Clarify whether the originating client is still executing and whether the result was actually persisted; an in-app notification or push does not keep browser-side generation alive. Remote notification of a generation surviving app suspension requires an actual owned generation lifecycle, not an APNs promise.
 

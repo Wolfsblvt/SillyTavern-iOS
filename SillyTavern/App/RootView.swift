@@ -4,6 +4,8 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private let notifications = ReplyNotifications.shared
 
     var body: some View {
         let palette = Palette(
@@ -24,6 +26,11 @@ struct RootView: View {
         }
         .environment(model.settings)
         .paletteStyled(palette)
+        .onChange(of: notifications.tapped, initial: true) { _, ticket in
+            guard let ticket else { return }
+            notifications.tapped = nil
+            model.open(ticket, wide: sizeClass == .regular)
+        }
         .onChange(of: model.settings.edgeBack, initial: true) { _, enabled in
             EdgeBack.enabled = enabled
         }
@@ -58,8 +65,21 @@ private struct ConnectedRoot: View {
         }
         .animation(.snappy, value: runtime.phase)
         .onChange(of: scenePhase) { _, phase in
-            // Coming back to the app: find out at once whether the server still answers.
-            if phase == .active { Task { await runtime.checkConnection() } }
+            switch phase {
+            case .active:
+                let missedReply = runtime.comeBack() && (model.settings.notifyReplies || model.settings.notifyFailures)
+                // Coming back to the app: find out at once whether the server still answers.
+                Task { await runtime.checkConnection() }
+                // The moment it is clear what the question is about.
+                if missedReply { Task { await ReplyNotifications.shared.askForPermission() } }
+            case .inactive:
+                // Before the app is in the background: iOS puts off what it is asked for from there.
+                runtime.leave(notifyReplies: model.settings.notifyReplies, notifyFailures: model.settings.notifyFailures)
+            case .background:
+                runtime.enterBackground()
+            @unknown default:
+                break
+            }
         }
         .overlay(alignment: .bottom) { toasts }
         .background { PopupHost(runtime: runtime, palette: palette, popup: runtime.popup).accessibilityHidden(true) }
