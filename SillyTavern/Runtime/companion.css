@@ -44,6 +44,27 @@ body.st-companion #chat {
     overscroll-behavior: contain;
 }
 
+/* SillyTavern centres popups on the whole screen; here they stay between the header and the bottom band. */
+body.st-companion dialog.popup {
+    top: var(--st-companion-top, 0px);
+    bottom: var(--st-companion-bottom, 0px);
+    max-height: calc(100dvh - var(--st-companion-top, 0px) - var(--st-companion-bottom, 0px) - 1em);
+}
+
+body.st-companion dialog.popup:not(:has(.img_enlarged_container)) .popup-body {
+    max-height: calc(100dvh - var(--st-companion-top, 0px) - var(--st-companion-bottom, 0px) - 2em);
+}
+
+/* Less room than SillyTavern planned for, so what does not fit scrolls instead of being cut off. */
+body.st-companion dialog.popup .popup-content {
+    overflow-y: auto;
+}
+
+/* SillyTavern's short messages appear below the header too. Inside a popup they keep the popup's own place. */
+body.st-companion > #toast-container {
+    margin-top: calc(var(--st-companion-top, 0px) + 8px);
+}
+
 /* Long-press opens the native message menu instead of iOS text selection. Editing keeps selection. */
 body.st-companion #chat .mes:not(:has(.edit_textarea)) .mes_text {
     -webkit-user-select: none;
