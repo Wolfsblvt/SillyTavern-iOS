@@ -209,15 +209,23 @@
     const pendingAttachments = () => ctx().chatInput.getFiles().map((file) => ({ name: file.name, size: file.size }));
 
     /** Files picked in the app arrive as base64 and join SillyTavern's own send form, like a paste or drop. */
+    const toFiles = (files) => (files ?? []).map(({ name, type, base64 }) => {
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return new File([bytes], name, { type: type || 'application/octet-stream' });
+    });
+
     async function attachFiles({ files }) {
-        const list = (files ?? []).map(({ name, type, base64 }) => {
-            const binary = atob(base64);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-            return new File([bytes], name, { type: type || 'application/octet-stream' });
-        });
-        await ctx().chatInput.attachFiles(list);
+        await ctx().chatInput.attachFiles(toFiles(files));
         return pendingAttachments();
+    }
+
+    /** Imports character card files and says who came out of it. SillyTavern reports files it can't read itself. */
+    async function importCards({ files }) {
+        const cards = ctx().characterCards;
+        if (!cards?.import) throw new Error('This SillyTavern is too old to open cards from the app. Import them in full SillyTavern.');
+        return await cards.import(toFiles(files));
     }
 
     /**
@@ -1403,7 +1411,7 @@
         ping, snapshot, recentChats, searchChats, characterChats, groupChats, sprites, quickReplies, commands, macros, aiConfig,
         chatState: async () => chatState(),
         openChat, newChat,
-        send, attachFiles,
+        send, attachFiles, importCards,
         clearAttachments: () => { ctx().chatInput.clearFiles(); return pendingAttachments(); },
         stop: () => ctx().stopGeneration(),
         swipe: ({ direction }) => (direction === 'left' ? ctx().swipe.left(null) : ctx().swipe.right(null)),

@@ -32,7 +32,7 @@ Settings → Server shows the connection state, SillyTavern version and signed-i
 
 ## Library
 
-The Library is a separate tab for everyone the user has, not just recent conversations. It offers tag filters, groups, and a grid of character cards. A card opens the profile. Characters are created and imported in full SillyTavern.
+The Library is a separate tab for everyone the user has, not just recent conversations. It offers tag filters, groups, and a grid of character cards. A card opens the profile. Characters are created and imported in full SillyTavern. A character card opened with the app, from Files or another app's share sheet, is imported too, and its profile opens.
 
 ## Profiles
 
