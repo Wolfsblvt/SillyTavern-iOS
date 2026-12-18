@@ -327,14 +327,14 @@ final class ConnectedJourneyTests: XCTestCase {
         waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
 
         // Back from the first time away during a reply, the app asks for permission.
-        goHome(from: app)
+        leave(app)
         app.activate()
         let allow = springboard.buttons["Allow"]
         XCTAssertTrue(allow.waitForExistence(timeout: 30), "The app did not ask to send notifications.")
         allow.tap()
         waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 10)
 
-        goHome(from: app)
+        leave(app)
         let words = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The reply is ready.")).firstMatch
         var banner = words.waitForExistence(timeout: 150)
         if !banner {
@@ -352,18 +352,30 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Reply after a notification")
     }
 
-    /// Leaves the app for the Home Screen. A busy simulator can drop the Home button, so it gets a second press.
+    /// The ways out of the app, best first. The iPhone Duo's simulator ignores the Home button, and opening
+    /// another app leaves this one just the same. What doesn't work is dropped, so it costs time only once.
+    private enum Exit: String { case homeButton, homeScreen, settingsApp }
+    private var exits: [Exit] = [.homeButton, .homeScreen, .settingsApp]
+
     @MainActor
-    private func goHome(from app: XCUIApplication) {
+    private func leave(_ app: XCUIApplication) {
         let left = NSPredicate { app, _ in
             let state = (app as? XCUIApplication)?.state
             return state == .runningBackground || state == .runningBackgroundSuspended
         }
-        for _ in 1...2 {
-            XCUIDevice.shared.press(.home)
-            if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: left, object: app)], timeout: 15) == .completed { return }
+        while let exit = exits.first {
+            switch exit {
+            case .homeButton: XCUIDevice.shared.press(.home)
+            case .homeScreen: XCUIApplication(bundleIdentifier: "com.apple.springboard").activate()
+            case .settingsApp: XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+            }
+            if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: left, object: app)], timeout: 10) == .completed {
+                print("Left the app by \(exit.rawValue)")
+                return
+            }
+            exits.removeFirst()
         }
-        XCTFail("The Home button did not leave the app. Its state is \(app.state.rawValue) (1 not running, 2 suspended, 3 background, 4 foreground).")
+        XCTFail("Nothing left the app. Its state is \(app.state.rawValue) (1 not running, 2 suspended, 3 background, 4 foreground).")
     }
 
     /// Text inside the SillyTavern page containing any of the given snippets.
