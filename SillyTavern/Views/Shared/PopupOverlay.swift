@@ -145,7 +145,7 @@ private struct PopupOverlay: View {
                 if isOpen, let popup = screen.popup, let content = popup.native {
                     PopupCard(popup: popup, content: content, maxHeight: geometry.size.height - 32)
                         .id(popup.id)
-                        .frame(maxWidth: 420)
+                        .frame(maxWidth: content.wide == true ? 640 : 420)
                         .padding(16)
                         .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.scale(scale: 0.95).combined(with: .opacity))
                 } else if isOpen, screen.showsPage, let popup = screen.popup {

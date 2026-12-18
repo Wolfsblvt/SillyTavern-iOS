@@ -91,11 +91,11 @@ Swipes are first-class.
 - Typing `/` or `{{` opens compact autocomplete. It is a rebuilt, phone-sized list instead of SillyTavern's full-screen signature popup.
 - The ≡ button opens **Add and open**:
   - attach a file
-  - generate an image
+  - the buttons of SillyTavern's extensions, such as Generate Image, with their own icons; a button with more behind it opens a submenu
   - World Info, Author's Note, Extensions and this chat in the original interface, each opening in full SillyTavern
 
 ### Message actions
-Long-pressing a message opens a menu: Copy, Edit, Branch from here, Checkpoint, Hide from prompt, More in SillyTavern, and Delete. On the user's own messages **Edit comes first**, because editing one's own message is the common case. Delete offers undo.
+Long-pressing a message opens a menu: Copy, Edit, Branch from here, Checkpoint, Hide from prompt, More in SillyTavern, and Delete. Below them are the buttons extensions add to messages. On the user's own messages **Edit comes first**, because editing one's own message is the common case. Delete offers undo.
 
 ### AI configuration
 The sliders sheet holds what people tune mid-chat:

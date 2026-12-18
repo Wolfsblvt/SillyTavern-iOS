@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A titled group of rows on a tint panel, as the mockup's settings and sheets draw them.
 struct RowGroup<Content: View>: View {
@@ -53,6 +54,8 @@ struct RowButton<Trailing: View>: View {
     var title: String
     var subtitle: String?
     var systemImage: String?
+    /// An icon from the page, in place of the symbol. Only its shape counts.
+    var icon: UIImage?
     var tinted = false
     var role: ButtonRole?
     var action: () -> Void
@@ -62,7 +65,15 @@ struct RowButton<Trailing: View>: View {
     var body: some View {
         Button(role: role, action: action) {
             HStack(spacing: 12) {
-                if let systemImage {
+                if let icon {
+                    Image(uiImage: icon)
+                        .renderingMode(.template)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 24, height: 24)
+                        .foregroundStyle(tinted ? palette.accent : palette.secondary)
+                        .accessibilityHidden(true)
+                } else if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 17))
                         .frame(width: 24)
@@ -81,8 +92,8 @@ struct RowButton<Trailing: View>: View {
 }
 
 extension RowButton where Trailing == EmptyView {
-    init(title: String, subtitle: String? = nil, systemImage: String? = nil, tinted: Bool = false, role: ButtonRole? = nil, action: @escaping () -> Void) {
-        self.init(title: title, subtitle: subtitle, systemImage: systemImage, tinted: tinted, role: role, action: action) { EmptyView() }
+    init(title: String, subtitle: String? = nil, systemImage: String? = nil, icon: UIImage? = nil, tinted: Bool = false, role: ButtonRole? = nil, action: @escaping () -> Void) {
+        self.init(title: title, subtitle: subtitle, systemImage: systemImage, icon: icon, tinted: tinted, role: role, action: action) { EmptyView() }
     }
 }
 

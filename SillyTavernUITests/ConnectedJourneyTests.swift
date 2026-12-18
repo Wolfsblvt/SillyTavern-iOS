@@ -209,6 +209,53 @@ final class ConnectedJourneyTests: XCTestCase {
         }
     }
 
+    /// Buttons of SillyTavern's own extensions, which the app knows nothing about: a submenu, a panel of the page,
+    /// and the rows in a message's menu.
+    @MainActor
+    func testExtensionButtons() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear.")
+        row.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        @MainActor func action(_ label: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier == 'extension-action' AND label == %@", label)).firstMatch
+        }
+
+        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10), "No extension rows. On screen: \(visibleText(app))")
+        app.swipeUp()
+        keepScreenshot(app, "Extension rows")
+        action("Generate Image").tap()
+        XCTAssertTrue(action("Yourself").waitForExistence(timeout: 10), "No submenu. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Extension submenu")
+        app.buttons["Back"].firstMatch.tap()
+
+        XCTAssertTrue(action("Show Gallery").waitForExistence(timeout: 10))
+        action("Show Gallery").tap()
+        let bar = app.descendants(matching: .any).matching(identifier: "panel-bar").firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 20), "The Gallery did not open. On screen: \(visibleText(app))")
+        XCTAssertTrue(composer.waitForNonExistence(timeout: 5), "The composer is still there over the Gallery.")
+        keepScreenshot(app, "Extension panel")
+        bar.buttons["Done"].tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back.")
+
+        let message = app.webViews.staticTexts.allElementsBoundByIndex.first { $0.label.count > 20 && $0.isHittable }
+        try XCTUnwrap(message, "No message on screen.").press(forDuration: 1)
+        XCTAssertTrue(action("Embed file or image").waitForExistence(timeout: 10), "No extension rows in the message menu. On screen: \(visibleText(app))")
+        XCTAssertFalse(action("Copy").exists, "A button the app has itself is there twice.")
+        keepScreenshot(app, "Message menu")
+    }
+
     /// Personas: Kestrel has two connected, so SillyTavern asks which one, and the app puts the question.
     /// The answer is remembered for the chat, and the persona page changes SillyTavern's locks.
     @MainActor

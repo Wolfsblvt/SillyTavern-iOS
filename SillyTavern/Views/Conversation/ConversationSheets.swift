@@ -310,6 +310,12 @@ private struct ToolsSheet: View {
     @State private var photos: [PhotosPickerItem] = []
 
     var body: some View {
+        ActionSheet(title: "Extensions", close: { closeSheet?() }) { extensions in
+            overview(extensions)
+        }
+    }
+
+    private func overview(_ extensions: ActionRows) -> some View {
         PaletteSheet(title: "Add and open") {
             RowGroup {
                 RowButton(title: "Attach a photo", subtitle: "Goes with your next message", systemImage: "photo") {
@@ -319,6 +325,7 @@ private struct ToolsSheet: View {
                     choosingFiles = true
                 }
             }
+            extensions
             RowGroup(title: "Open in full SillyTavern") {
                 SillyTavernRow(title: "World Info", systemImage: "book", panel: "World Info")
                 SillyTavernRow(title: "Author’s Note", systemImage: "note.text", panel: "Author’s Note")
@@ -414,6 +421,13 @@ struct MessageMenu: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
+        ActionSheet(ref: request.ref, title: "More actions", close: { runtime.messageMenu = nil }) { extensions in
+            overview(extensions)
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func overview(_ extensions: ActionRows) -> some View {
         PaletteSheet(title: request.isUser ? "Your message" : "Message") {
             Text(request.text)
                 .font(palette.font(.meta))
@@ -428,8 +442,8 @@ struct MessageMenu: View {
                     }
                 }
             }
+            extensions
         }
-        .presentationDetents([.medium, .large])
     }
 
     private struct Item {

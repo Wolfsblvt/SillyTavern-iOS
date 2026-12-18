@@ -82,6 +82,8 @@ final class STRuntime: NSObject {
     private(set) var personaAsk: STPersonaAsk?
     /// The popup of SillyTavern or an extension that is on top now and waits for an answer.
     private(set) var popup: STPopup?
+    /// The panel that opened in the page, in place of the chat.
+    private(set) var panel: STPanel?
     private(set) var theme: STTheme = .fallback
     private(set) var recentChats: [STRecentChat] = []
     private(set) var recentChatsLoaded = false
@@ -412,6 +414,11 @@ final class STRuntime: NSObject {
             if let envelope = try? decoder.decode(STBridgeEnvelope<Top>.self, from: data) {
                 popup = envelope.payload.popup
             }
+        case "panel":
+            struct Top: Decodable, Sendable { var panel: STPanel? }
+            if let envelope = try? decoder.decode(STBridgeEnvelope<Top>.self, from: data) {
+                panel = envelope.payload.panel
+            }
         case "draft":
             if let envelope = try? decoder.decode(STBridgeEnvelope<STDraftChange>.self, from: data) {
                 apply(draft: envelope.payload)
@@ -481,6 +488,40 @@ final class STRuntime: NSObject {
         drafts[thread] = text.isEmpty ? nil : text
     }
 
+    // MARK: Buttons and panels of extensions
+
+    /// The buttons extensions offer for the open chat, or for the message the app holds under this number.
+    func actions(ref: Int? = nil) async -> [STAction] {
+        guard chat.thread != nil else { return [] }
+        var args: [String: Any] = [:]
+        if let ref { args["ref"] = ref }
+        // Without them the app's own rows still work, so a failure isn't worth a message.
+        return (try? await bridge.call("actions", args, as: [STAction].self)) ?? []
+    }
+
+    /// Uses a button and says what it opened; nil if that failed.
+    func use(_ action: STAction) async -> STActionResult? {
+        guard let thread = chat.thread else { return nil }
+        // Some work with the text in the chat box.
+        await shareDraft(of: thread)
+        do {
+            return try await bridge.call("runAction", ["key": action.key, "thread": thread.arguments], as: STActionResult.self)
+        } catch {
+            notice = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Folds up the submenu that opened last, or all of them, in the page.
+    func closeActionMenus(all: Bool = false) async {
+        try? await bridge.run("closeActionMenus", ["all": all])
+    }
+
+    /// Opens the file picker a button asked for while the app's sheet was still in the way.
+    func openHeldFilePicker() async { await perform("openHeldFilePicker") }
+
+    func closePanel() async { await perform("closePanel") }
+
     // MARK: Popups
 
     /// Answers a popup with one of its buttons. SillyTavern closes it, or keeps it open and says why.
@@ -505,6 +546,7 @@ final class STRuntime: NSObject {
         messageMenu = nil
         personaAsk = nil
         popup = nil
+        panel = nil
         deleteCommit?.cancel()
         if pendingDelete != nil {
             pendingDelete = nil
@@ -969,6 +1011,7 @@ extension STRuntime: WKNavigationDelegate {
         pendingNavigation = nil
         pageIsReady = false
         popup = nil
+        panel = nil
         guard phase == .ready else { return }
         // SillyTavern loaded itself again, as some of its settings do. The same chat opens once it is back.
         rememberOpenChat()
@@ -1015,6 +1058,7 @@ extension STRuntime: WKNavigationDelegate {
         // with the chat that was open.
         pageIsReady = false
         popup = nil
+        panel = nil
         pendingNavigation = nil
         pageNeedsLoad = true
         reconnect()

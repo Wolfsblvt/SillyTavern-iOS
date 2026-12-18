@@ -14,6 +14,8 @@ struct STPopup: Decodable, Equatable, Sendable, Identifiable {
         var leading: Bool
         /// Why the popup didn't close, in SillyTavern's words.
         var notice: String?
+        /// SillyTavern gives this popup more room than usual.
+        var wide: Bool?
 
         /// The buttons from top to bottom: first the default one, last the one that cancels.
         var stackedButtons: [Button] {

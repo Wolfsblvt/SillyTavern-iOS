@@ -10,7 +10,6 @@ body.st-companion #top-settings-holder,
 body.st-companion #form_sheld,
 body.st-companion #left-nav-panel,
 body.st-companion #right-nav-panel,
-body.st-companion #movingDivs,
 body.st-companion #character_popup,
 body.st-companion.st-companion-stage-sprites #expression-wrapper,
 body.st-companion.st-companion-stage-sprites #visual-novel-wrapper,
@@ -85,6 +84,51 @@ html.st-companion-popup-stage body.st-companion dialog.popup::backdrop {
     background-color: transparent;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+}
+
+/* A list an extension opened beside its button. The app shows its entries as a submenu. */
+body.st-companion .st-companion-unseen {
+    opacity: 0 !important;
+    pointer-events: none;
+}
+
+/*
+ * Movable panels stay out of sight until the app has a title bar for them. They keep their layout: WebKit reports
+ * outdated styles for what is inside display: none, and then an opened panel can't be told from a closed one.
+ */
+body.st-companion #movingDivs > :not(.st-companion-shown) {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+
+/* The one on top fills the area below that title bar, in place of the chat. */
+body.st-companion.st-companion-panel #sheld {
+    visibility: hidden !important;
+}
+
+body.st-companion.st-companion-panel #movingDivs > .st-companion-shown {
+    position: fixed !important;
+    inset: var(--st-companion-top, 0px) 0 auto 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    /* Not up to the bottom edge: SillyTavern's root element is transformed, and has no height of its own. */
+    height: calc(100dvh - var(--st-companion-top, 0px)) !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding-bottom: 34px !important;
+    transform: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: auto !important;
+    resize: none !important;
+}
+
+/* Moving, enlarging and closing it is up to the app's title bar now. */
+body.st-companion .st-companion-shown > .panelControlBar {
+    display: none !important;
 }
 
 /* SillyTavern's short messages appear below the header too. Inside a popup they keep the popup's own place. */

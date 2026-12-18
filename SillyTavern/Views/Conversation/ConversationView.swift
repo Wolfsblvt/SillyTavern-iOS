@@ -89,7 +89,7 @@ struct ConversationView: View {
             RetainedWebView(placement: runtime.placement)
                 .ignoresSafeArea()
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pageFrame = $0 }
-                .accessibilityLabel("Messages")
+                .accessibilityLabel(runtime.panel?.title ?? "Messages")
             if !isOpen {
                 TranscriptLoading()
                     .transition(.opacity)
@@ -98,23 +98,30 @@ struct ConversationView: View {
         .animation(.easeOut(duration: 0.2), value: isOpen)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
-                ConversationHeader(subject: subject, sheet: $sheet, stageOpen: Binding(
-                    get: { showStage },
-                    set: { stageOpen = $0 }
-                ))
-                if !navigator.wide && showStage {
-                    StageView(subject: subject, layout: .band)
-                        .frame(height: 240)
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                if let panel = runtime.panel {
+                    PanelBar(panel: panel)
+                } else {
+                    ConversationHeader(subject: subject, sheet: $sheet, stageOpen: Binding(
+                        get: { showStage },
+                        set: { stageOpen = $0 }
+                    ))
+                    if !navigator.wide && showStage {
+                        StageView(subject: subject, layout: .band)
+                            .frame(height: 240)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottom = $0 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // A dock of its own for each chat, so a draft, its cursor and the keyboard never carry over.
-            Dock(subject: subject, thread: thread, sheet: $sheet, focused: $composerFocused)
-                .id(thread)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dockTop = $0 }
+            // A panel of the page takes its room as well. The chat keeps its inset meanwhile, and with it its place.
+            if runtime.panel == nil {
+                Dock(subject: subject, thread: thread, sheet: $sheet, focused: $composerFocused)
+                    .id(thread)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dockTop = $0 }
+            }
         }
     }
 

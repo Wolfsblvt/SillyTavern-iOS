@@ -521,6 +521,7 @@
             const active = activeThread();
             return active.avatar === avatar && active.groupId === groupId && (!chat || active.chatId === chat);
         };
+        await closePanels();
         if (isThere()) return;
         if (!groupId && !ctx().characters.some((ch) => ch.avatar === avatar)) throw new Error('That character is no longer on the server.');
         // SillyTavern doesn't switch away from a chat it is writing in.
@@ -543,6 +544,7 @@
 
     /** A new chat with this character or group, which is selected first if another one is open. */
     async function startChat({ avatar = null, groupId = null, greeting }) {
+        await closePanels();
         const active = activeThread();
         if (active.avatar !== avatar || active.groupId !== groupId) await selectChat({ avatar, groupId });
         if (ctx().isGenerating()) throw new Error('SillyTavern is still writing. Wait for it or stop it, then start a new chat.');
@@ -786,8 +788,10 @@
             document.body.classList.toggle('st-companion-ios', options.look === 'system');
             document.body.classList.toggle('st-companion-dark', !!options.dark);
         });
-        // Full SillyTavern shows its popups itself.
+        // Full SillyTavern shows its popups and panels itself.
+        if (companion && wasFull) parkedPanels = openPanels();
         pushPopup();
+        pushPanel();
         // The draft goes along both ways. The box grows with its text when it hears of it.
         if (!companion && !wasFull) chatBox().dispatchEvent(new Event('input', { bubbles: true }));
         if (companion && wasFull) reportDraft({ replace: true });
@@ -954,7 +958,11 @@
         if (isShown(popup.closeButton)) addButton(popup.closeButton, 'Close');
         if (!buttons.length || (!blocks.length && !fields.length)) throw new NotPlain();
         entry.elements = elements;
-        return { blocks, fields, buttons, leading: dlg.classList.contains('left_aligned_dialogue_popup') };
+        return {
+            blocks, fields, buttons,
+            leading: dlg.classList.contains('left_aligned_dialogue_popup'),
+            wide: dlg.matches('.wide_dialogue_popup, .wider_dialogue_popup, .large_dialogue_popup'),
+        };
     }
 
     const isCompanion = () => document.body.classList.contains('st-companion');
@@ -1078,6 +1086,221 @@
         document.documentElement.classList.toggle('st-companion-popup-stage', !!on);
     }
 
+    // ---------- Buttons and panels of extensions ----------
+
+    // The companion view hides the menus extensions add their buttons to. SillyTavern lists those buttons
+    // (getContext().actions, #6434), the app draws them as rows, and a tap there clicks the button itself.
+    // What it opened shows in the page afterwards: nothing, more buttons, a panel, a popup, a file picker or a drawer.
+
+    /** Buttons the app has rows for, by the key it uses for them: { element, label } */
+    const listedActions = new Map();
+    let lastActionKey = 0;
+
+    /** SillyTavern's own buttons that the app's menus have already. */
+    const NATIVE_ACTIONS = '#attachFile, .mes_copy, .mes_hide, .mes_unhide, .mes_create_bookmark, .mes_create_branch';
+
+    /** Menus that opened inside or beside the hidden ones, the latest last: { opener, rows, list } */
+    let actionMenus = [];
+    /** What the last button opens is named after it, if it has no name of its own. */
+    let lastActionLabel = null;
+    /** A file input an extension wanted to open while a sheet of the app was still in the way. */
+    let heldFileInput = null;
+
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const listActions = (place, about) => (ctx().actions?.list(place, about) ?? []).filter(({ label, element }) => label && !element.matches(NATIVE_ACTIONS));
+
+    const ICON_SIZE = 72;
+    const drawnIcons = new Map();
+
+    /** Draws the icon of a button as an image, because any icon of the page's icon font can be in use. */
+    async function drawIcon(element) {
+        const source = element.matches('[class*="fa-"]') ? element : element.querySelector('[class*="fa-"]');
+        if (!source) return null;
+        const style = getComputedStyle(source, '::before');
+        const glyph = /^"([^"]+)"/.exec(style.content)?.[1];
+        if (!glyph) return null;
+        const font = `${style.fontWeight} 54px ${style.fontFamily}`;
+        const key = `${font} ${glyph}`;
+        if (!drawnIcons.has(key)) {
+            await document.fonts.load(font, glyph);
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = ICON_SIZE;
+            const context = canvas.getContext('2d');
+            context.font = font;
+            const box = context.measureText(glyph);
+            const width = box.actualBoundingBoxLeft + box.actualBoundingBoxRight;
+            const height = box.actualBoundingBoxAscent + box.actualBoundingBoxDescent;
+            const scale = Math.min(1, (ICON_SIZE - 6) / Math.max(width, height));
+            context.translate(ICON_SIZE / 2, ICON_SIZE / 2);
+            context.scale(scale, scale);
+            context.fillText(glyph, (box.actualBoundingBoxLeft - box.actualBoundingBoxRight) / 2, (box.actualBoundingBoxAscent - box.actualBoundingBoxDescent) / 2);
+            drawnIcons.set(key, width && height ? canvas.toDataURL('image/png').split(',')[1] : null);
+        }
+        return drawnIcons.get(key);
+    }
+
+    const describeActions = (actions) => Promise.all(actions.map(async ({ label, element }) => {
+        const key = `action-${++lastActionKey}`;
+        listedActions.set(key, { element, label });
+        // Only the menus on screen matter. The oldest keys belong to menus closed long ago.
+        if (listedActions.size > 400) listedActions.delete(listedActions.keys().next().value);
+        return { key, label, icon: await drawIcon(element).catch(() => null) };
+    }));
+
+    /** The buttons for the chat (wand menu and beside the input) or for one message. */
+    async function actions({ ref = null }) {
+        if (ref !== null) return describeActions(listActions('message', { messageId: indexOfHeld(ref) }));
+        return describeActions([...listActions('wand'), ...listActions('input')]);
+    }
+
+    const floatingLists = () => [...document.querySelectorAll('.list-group')].filter((list) => !list.closest('#extensionsMenu, dialog') && list.getClientRects().length);
+    const openDrawers = () => [...document.querySelectorAll('#top-settings-holder .drawer-content.openDrawer')];
+    const popupCount = () => document.querySelectorAll('dialog.popup[open]').length;
+
+    /** Holds back a file picker while `run` goes on. iOS can't present it over a sheet that is about to close. */
+    async function holdingFilePicker(run) {
+        const prototype = HTMLInputElement.prototype;
+        const { showPicker } = prototype;
+        heldFileInput = null;
+        const hold = (original) => function (...args) {
+            if (this.type !== 'file') return original?.apply(this, args);
+            heldFileInput = this;
+        };
+        const onClick = (event) => {
+            if (event.target instanceof HTMLInputElement && event.target.type === 'file') {
+                event.preventDefault();
+                heldFileInput = event.target;
+            }
+        };
+        prototype.click = hold(HTMLElement.prototype.click);
+        prototype.showPicker = hold(showPicker);
+        document.addEventListener('click', onClick, { capture: true });
+        try {
+            return await run();
+        } finally {
+            delete prototype.click;
+            prototype.showPicker = showPicker;
+            document.removeEventListener('click', onClick, { capture: true });
+        }
+    }
+
+    /** Clicks a button and says what that opened. More buttons come back as rows for a submenu. */
+    async function runAction({ key }) {
+        const action = listedActions.get(key);
+        if (!action?.element.isConnected) throw new Error('That button is gone. Open the menu again.');
+        const before = {
+            rows: new Set(listActions('wand').map((x) => x.element)), lists: floatingLists(), drawers: openDrawers(), popups: popupCount(), panels: shownPanels.length,
+        };
+        lastActionLabel = action.label;
+
+        const findOpened = async () => {
+            if (heldFileInput) return { opens: 'files' };
+            if (popupCount() > before.popups) return { opens: 'popup' };
+            if (shownPanels.length > before.panels) return { opens: 'panel' };
+            if (openDrawers().some((drawer) => !before.drawers.includes(drawer))) return { opens: 'drawer' };
+            const list = floatingLists().find((x) => !before.lists.includes(x));
+            const rows = list
+                ? [...list.querySelectorAll('.list-group-item')].filter(isShown).map((element) => ({ element, label: element.textContent.trim().replace(/\s+/g, ' ') })).filter((x) => x.label)
+                : listActions('wand').filter((x) => !before.rows.has(x.element));
+            if (!rows.length) return null;
+            // The page's own list would show beside the app's submenu.
+            list?.closest('body > *')?.classList.add('st-companion-unseen');
+            actionMenus.push({ opener: action.element, rows: rows.map((x) => x.element), list: list ?? null });
+            return { opens: 'menu', title: action.label, items: await describeActions(rows) };
+        };
+
+        const opened = await holdingFilePicker(async () => {
+            action.element.click();
+            for (let i = 0; i < 6; i++) {
+                await pause(50);
+                const found = await findOpened();
+                if (found) return found;
+            }
+            return { opens: 'nothing' };
+        });
+        if (opened.opens !== 'menu') await closeActionMenus({ all: true });
+        return opened;
+    }
+
+    /** Folds up the latest submenu, or all of them, in the page too. */
+    async function closeActionMenus({ all = false } = {}) {
+        do {
+            const menu = actionMenus.pop();
+            if (!menu) return;
+            if (menu.list) {
+                // Choosing from it or a click elsewhere closes such a list.
+                if (menu.list.getClientRects().length) document.body.click();
+                await until(() => !menu.list.getClientRects().length, 600);
+                menu.list.closest('body > *')?.classList.remove('st-companion-unseen');
+            } else if (listActions('wand').some((x) => menu.rows.includes(x.element))) {
+                menu.opener.click();
+            }
+        } while (all);
+    }
+
+    /** Opens the file picker that was held back, now that nothing is in the way. */
+    function openHeldFilePicker() {
+        const input = heldFileInput;
+        heldFileInput = null;
+        input?.click();
+    }
+
+    // Movable panels, such as the Gallery, live in a layer the companion view hides. One that opens there gets the
+    // area below a title bar of the app. Its content stays where it is, because it only works in the page.
+
+    /** Panels that opened in the companion view, the latest last. */
+    let shownPanels = [];
+    /** Panels left open in full SillyTavern. They wait there. */
+    let parkedPanels = [];
+    let postedPanel = 'null';
+
+    const openPanels = () => [...document.querySelectorAll('#movingDivs > *')].filter(isShown);
+
+    function panelTitle(panel) {
+        const heading = panel.querySelector('.dragTitle span, .dragTitle b, h1, h2, h3, h4, .inline-drawer-header b')?.textContent.trim().replace(/\s+/g, ' ');
+        if (heading) return heading.slice(0, 60);
+        if (!panel.innerText.trim() && panel.querySelector('img, video')) return 'Picture';
+        return lastActionLabel ?? 'SillyTavern';
+    }
+
+    function pushPanel() {
+        const open = openPanels();
+        if (!isCompanion()) parkedPanels = open;
+        parkedPanels = parkedPanels.filter((panel) => open.includes(panel));
+        shownPanels = [...shownPanels, ...open.filter((panel) => !shownPanels.includes(panel))]
+            .filter((panel) => open.includes(panel) && !parkedPanels.includes(panel));
+        const top = shownPanels.at(-1);
+        document.querySelectorAll('.st-companion-shown').forEach((panel) => panel !== top && panel.classList.remove('st-companion-shown'));
+        top?.classList.add('st-companion-shown');
+        document.body.classList.toggle('st-companion-panel', !!top);
+        const payload = { panel: top ? { title: panelTitle(top) } : null };
+        const text = JSON.stringify(payload.panel);
+        if (text === postedPanel) return;
+        postedPanel = text;
+        post('panel', payload);
+    }
+
+    const pushPanelSoon = debounce(pushPanel, 30);
+
+    /** Closes the panel on top through its own close button. */
+    async function closePanel() {
+        const panel = shownPanels.at(-1);
+        if (!panel) return;
+        panel.querySelector('.floating_panel_close, .dragClose')?.click();
+        // Some take a moment to fade. One without a button just goes out of sight, as it can open again.
+        if (!await until(() => !panel.isConnected || !isShown(panel), 800)) panel.style.display = 'none';
+        pushPanel();
+    }
+
+    async function closePanels() {
+        while (shownPanels.length) await closePanel();
+    }
+
+    function watchPanels() {
+        const layer = document.getElementById('movingDivs');
+        if (layer) new MutationObserver(pushPanelSoon).observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+    }
+
     // Long-press on a message asks the app for its native message menu.
     function watchMessagePresses() {
         let timer = null;
@@ -1150,6 +1373,7 @@
         setQuickReplyPinned,
         messageAction, editMessage, setFavourite, setPersona, setPersonaLock, answerPersona,
         setPopupField, answerPopup, cancelPopup, setPopupStage,
+        actions, runAction, closeActionMenus, openHeldFilePicker, closePanel,
         setConnectionProfile, setPreset,
         setReasoningEffort: ({ value }) => setControl('#openai_reasoning_effort', value),
         setTemperature: ({ value }) => setControl(ctx().mainApi === 'openai' ? '#temp_openai' : '#temp_textgenerationwebui', value),
@@ -1235,6 +1459,7 @@
 
         watchMessagePresses();
         watchSwipeGestures();
+        watchPanels();
         setPresentation({ mode: 'companion' });
         post('ready', await snapshot());
         pushChat();
