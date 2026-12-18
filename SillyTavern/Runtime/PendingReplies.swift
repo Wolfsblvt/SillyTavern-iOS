@@ -1,12 +1,14 @@
 import Foundation
 
-/// A chat reply the page waits for. The server finishes it without the page (SillyTavern's getPendingReplies).
+/// A chat reply, or a picture for a chat, that the page waits for. The server finishes it without the page (SillyTavern's getPendingReplies).
 struct STPendingReply: Decodable, Equatable, Identifiable, Sendable {
     var id: String
     var chatId: String
     var groupId: String?
     /// The character that replies.
     var avatar: String?
+    /// What it is, such as `reply`, `swipe` or `image`.
+    var kind: String?
 }
 
 /// The replies the page waits for, and the headers its own requests to the server carry.
@@ -26,6 +28,8 @@ struct ReplyTicket: Codable, Equatable, Sendable {
     /// Who replies, and the group's name in a group chat.
     var speaker: String
     var group: String?
+    /// A picture instead of a reply.
+    var isPicture = false
     /// What the user wants to hear about.
     var announcesReply = true
     var announcesFailure = true
@@ -51,6 +55,7 @@ struct ReplyTicket: Codable, Equatable, Sendable {
         chatId = reply.chatId
         groupId = reply.groupId
         avatar = reply.avatar
+        isPicture = reply.kind == "image"
         self.speaker = speaker
         self.group = group
     }
