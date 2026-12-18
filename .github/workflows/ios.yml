@@ -46,7 +46,8 @@ jobs:
         run: ./testing/fixtures/serve-sillytavern.sh
         env:
           # A core pull request the app needs before it merges goes here as well: staging pull/<number>/head
-          ST_BRANCHES: staging pull/6433/head pull/6434/head pull/6439/head
+          # 6441 contains 6439.
+          ST_BRANCHES: staging pull/6433/head pull/6434/head pull/6441/head
 
       - name: Test on the simulator
         # Below the job's timeout, so a stuck run still keeps its log and results.
