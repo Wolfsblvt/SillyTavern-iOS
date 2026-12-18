@@ -17,6 +17,14 @@ enum ConnectionFailure: Equatable, Sendable {
     case adapterTimeout
     /// This SillyTavern lacks APIs the app needs; it has to be updated.
     case outdated(version: String?, missing: [String])
+
+    /// The server's own page is there; only the app's screens can't work with it.
+    var leavesThePageUsable: Bool {
+        switch self {
+        case .adapterTimeout, .outdated: true
+        case .unreachable, .refused, .notSillyTavern: false
+        }
+    }
 }
 
 /// The connection's lifecycle as the UI shows it.
@@ -31,6 +39,8 @@ enum ConnectionPhase: Equatable, Sendable {
     /// The session was up, but the server can't be reached right now. What's on screen stays readable,
     /// and the app keeps trying.
     case offline
+    /// Full SillyTavern without the app's own screens, because those can't work with this server.
+    case fullOnly
     case failed(ConnectionFailure)
 
     /// The native screens show the session: connected, or holding it while the connection comes back.
@@ -373,6 +383,8 @@ final class STRuntime: NSObject {
             phase = .setup
             presentation = .full
         case "unsupported":
+            // The user already chose full SillyTavern; it says this again whenever it loads.
+            guard phase != .fullOnly else { return }
             struct Unsupported: Decodable, Sendable { var version: String?; var missing: [String] }
             readyTimeout?.cancel()
             let payload = (try? decoder.decode(STBridgeEnvelope<Unsupported>.self, from: data))?.payload
@@ -843,6 +855,12 @@ final class STRuntime: NSObject {
     /// Opens full SillyTavern, optionally at one of its panels.
     func openFull(panel: String? = nil) {
         setPresentation(.full, panel: panel)
+    }
+
+    /// The way on when the app's own screens can't start: the server's page as it is.
+    func openFullOnly() {
+        guard case .failed(let failure) = phase, failure.leavesThePageUsable else { return }
+        phase = .fullOnly
     }
 
     func closeFull() {

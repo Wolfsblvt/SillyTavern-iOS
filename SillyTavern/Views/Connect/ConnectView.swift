@@ -139,6 +139,12 @@ struct ConnectFailureView: View {
                 .foregroundStyle(palette.secondary)
             Button("Try again") { runtime.reconnect() }
                 .buttonStyle(PrimaryButtonStyle())
+            if failure.leavesThePageUsable {
+                Button("Open full SillyTavern") { runtime.openFullOnly() }
+                    .font(palette.font(.body))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .accessibilityIdentifier("open-full-only")
+            }
             Button("Edit address") { model.leaveServer() }
                 .font(palette.font(.body))
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -177,27 +183,36 @@ struct ConnectFailureView: View {
         case .notSillyTavern(let detail):
             "\(host) answered, but not as a SillyTavern server the app can open. \(detail)"
         case .adapterTimeout:
-            "The page at \(host) loaded, but SillyTavern didn't report that it was ready. An extension may have stopped it starting, or the connection dropped. Open the server in a browser to check."
+            "The page at \(host) loaded, but SillyTavern didn't report that it was ready. An extension may have stopped it starting, or the connection dropped. Full SillyTavern may still work."
         case .outdated(let version, let missing):
-            "\(host) runs SillyTavern \(version ?? "of an unknown version"). The app needs a newer SillyTavern; update the server and try again.\n\nMissing: \(missing.joined(separator: ", "))"
+            "\(host) runs SillyTavern \(version ?? "of an unknown version"). The app's own screens need a newer SillyTavern. Update the server and try again, or use full SillyTavern here until then.\n\nMissing: \(missing.joined(separator: ", "))"
         }
     }
 }
 
-/// A step SillyTavern itself owns: its sign-in page for user accounts, or its first-run setup.
+/// What SillyTavern itself owns: its sign-in page for user accounts, its first-run setup, or all of it when the
+/// app's own screens can't work with this server.
 /// The live page is shown as it is, under a small bar.
 struct PageStepView: View {
     @Environment(STRuntime.self) private var runtime
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var palette
 
+    private var title: String {
+        switch runtime.phase {
+        case .setup: "Set up SillyTavern"
+        case .fullOnly: "Full SillyTavern"
+        default: "Sign in"
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Button("Cancel") { model.leaveServer() }
+                Button(runtime.phase == .fullOnly ? "Close" : "Cancel") { model.leaveServer() }
                     .frame(minHeight: 44)
                 Spacer()
-                Text(runtime.phase == .setup ? "Set up SillyTavern" : "Sign in")
+                Text(title)
                     .font(palette.font(.section))
                 Spacer()
                 Color.clear.frame(width: 56, height: 44)

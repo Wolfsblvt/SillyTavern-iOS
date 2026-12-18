@@ -107,7 +107,7 @@ private struct ConnectedRoot: View {
             MainView()
         case .loading:
             if runtime.snapshot != nil { MainView() } else { ConnectingView(runtime: runtime) }
-        case .signIn, .setup:
+        case .signIn, .setup, .fullOnly:
             PageStepView()
         case .failed(let failure):
             ConnectFailureView(failure: failure, runtime: runtime)

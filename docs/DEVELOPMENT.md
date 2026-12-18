@@ -71,7 +71,7 @@ The page adapter can be exercised in any browser against that instance, without 
 
 ## Minimum SillyTavern
 
-The adapter checks for the core APIs it relies on. When they are missing, the app says that the server's SillyTavern is too old and names what is missing. The app needs:
+The adapter checks for the core APIs it relies on. When they are missing, the app says that the server's SillyTavern is too old, names what is missing, and offers full SillyTavern instead. The app needs:
 
 - `getContext().chatInput` and `getContext().isGenerating`, for sending and for the composer's attachments ([SillyTavern#6394](https://github.com/SillyTavern/SillyTavern/pull/6394), [#6408](https://github.com/SillyTavern/SillyTavern/pull/6408))
 - the `THEME_UPDATED` event ([SillyTavern#6395](https://github.com/SillyTavern/SillyTavern/pull/6395))
