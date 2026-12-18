@@ -25,9 +25,10 @@ body.st-companion #chat .last_mes .mes_block .swipeRightBlock {
 /*
  * SillyTavern's composer is out of sight, but keeps its layout. WebKit reports outdated styles for what is inside
  * display: none. SillyTavern asks for its Stop button's style to tell that a generation ended, so without a layout
- * GENERATION_ENDED never reached the extensions.
+ * GENERATION_ENDED never reached the extensions. The same goes for bars that extensions put above the chat, as they
+ * would lie behind the app's header.
  */
-body.st-companion #form_sheld {
+body.st-companion #sheld > :not(#chat) {
     position: fixed !important;
     inset: 0 0 auto 0 !important;
     visibility: hidden !important;
@@ -128,7 +129,8 @@ body.st-companion.st-companion-panel #sheld {
     visibility: hidden !important;
 }
 
-body.st-companion.st-companion-panel #movingDivs > .st-companion-shown {
+body.st-companion.st-companion-panel #movingDivs > .st-companion-shown,
+body.st-companion.st-companion-panel > .st-companion-shown {
     position: fixed !important;
     inset: var(--st-companion-top, 0px) 0 auto 0 !important;
     width: 100% !important;

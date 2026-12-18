@@ -17,10 +17,10 @@ The app runs the real SillyTavern page, so extensions load and run as they do in
 | Popups | Plain ones are drawn by the app, the others by the page, on any screen of the app (needs [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433)) |
 | Short messages | Appear between the native header and the composer |
 | The text in the chat box | Quick Replies, commands and extensions read and write the app's draft |
-| Elements floating over the page | Appear, but can end up under native controls |
+| Windows an extension puts straight on the page | Fill the area below a title bar of the app if a button in the app opened them. Anything else floating there appears, but can end up under native controls |
 | Prompt interceptors, function tools | Not affected by the view, not tested separately |
 | Events | Arrive as in a browser. Until 2026-12-18 `GENERATION_ENDED` didn't, because SillyTavern reads it off its Stop button, which the app had taken out of the layout; the button now keeps its layout and stays invisible |
-| Entries in the wand menu, buttons beside the input | Rows in **Add and open** (needs [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)). SillyTavern's own extensions are among them: Generate Image, Caption, Gallery, TTS, Translate, Token Counter, Data Bank |
+| Entries in the wand menu, buttons beside or below the input | Rows in **Add and open** (needs [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)). SillyTavern's own extensions are among them: Generate Image, Caption, Gallery, TTS, Translate, Token Counter, Data Bank |
 | Buttons on a message (the "…" menu) | Rows in the native message menu (needs [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)) |
 | Movable panels | Fill the area below a title bar of the app, however they were opened |
 | A bar above the chat, such as Top Info Bar's | **Hidden** |
@@ -85,12 +85,13 @@ Many entries don't finish with the tap. These are the cases found in real extens
 | --- | --- | --- |
 | Nothing visible, or a short message | Narrate, Translate | The menu closes |
 | A popup | Data Bank, Token Counter, swipe history | The popup rules above |
-| More entries | Generate Image's seven choices, Nihongo Helper's four tools | A native submenu |
+| More entries | Generate Image's seven choices, Nihongo Helper's four tools, Guided Generations' own menus | A native submenu |
+| A window straight on the page | Guided Generations' Edit Intros and Corrections | The panel view |
 | A movable panel | Gallery | The panel view |
 | A file picker | Generate Caption, Embed file or image | The menu closes first, then the picker opens, because iOS can't present it over a closing sheet |
 | A drawer of SillyTavern | None of the six | Full SillyTavern, with that drawer open |
 
-The app waits up to 0.3 seconds to see which it is. A panel or popup that takes longer still comes up when it opens. A submenu that takes longer is missed.
+The app waits up to 0.3 seconds to see which it is. A panel or popup that takes longer still comes up when it opens, and a window does for another three seconds. A submenu that takes longer is missed.
 
 ### The panel view
 
@@ -114,6 +115,16 @@ On 2026-12-18, in Chromium and WebKit on a desktop, with SillyTavern's built-in 
 - SillyTavern also marks the containers around wand entries as buttons, so only the innermost entries count. Otherwise "Translate Chat" and "Translate Input" become one dead row.
 - WebKit reports outdated styles for elements inside `display: none`, so the page keeps its layer of panels laid out but invisible.
 
+Later that day, with five widely used extensions in their current versions, in Chromium and partly in WebKit (marked):
+
+| Extension | Result |
+| --- | --- |
+| [Dice](https://github.com/SillyTavern/Extension-Dice) | Works: the dice are a submenu, and the roll lands in the chat (WebKit too) |
+| [Prompt Inspector](https://github.com/SillyTavern/Extension-PromptInspector) | Works: its row switches it on, and its editor opens as the page's popup before each request (WebKit too) |
+| [Guided Generations](https://github.com/Samueras/GuidedGenerations-Extension) | Works since its button row below the input counts too ([#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)), its menus are submenus and its windows use the panel view. Guided Response, Edit Intros and Corrections were tried; Guided Response, Corrections and the menus in WebKit too |
+| [Objective](https://github.com/SillyTavern/Extension-Objective) | Its two rows work, and completed a task. The objective and its tasks are set in full SillyTavern. It logs an error after creating tasks, in any browser, because it calls a function it doesn't have |
+| [Top Info Bar](https://github.com/SillyTavern/Extension-TopInfoBar) | Hidden. It offers chat search, chat files and connection profiles, which the app mostly has itself |
+
 ## Why this needs no app update
 
 - The app receives descriptions, not code. A new extension is new data for the same menus.
@@ -135,6 +146,6 @@ A new *kind* of native place, such as a widget, still needs an app update.
 2. **Actions in core:** in [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434). Moving SillyTavern's built-in extensions over is optional, because the list has their buttons already.
 3. **Extension rows in the app's menus,** with submenus and the panel view: built.
 4. **The interface question in core,** and a page for extension authors.
-5. **Test widely used extensions** and publish what works. From their source, Top Info Bar, Objective, Dice, Prompt Inspector and Guided Generations use the places above; they have not been run.
+5. **Test widely used extensions** and publish what works. The first five are above.
 
 The app's CI can test against an open core pull request before it is merged ([Development](DEVELOPMENT.md)).

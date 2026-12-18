@@ -1153,7 +1153,22 @@
         return describeActions([...listActions('wand'), ...listActions('input')]);
     }
 
-    const floatingLists = () => [...document.querySelectorAll('.list-group')].filter((list) => !list.closest('#extensionsMenu, dialog') && list.getClientRects().length);
+    const MENU_ENTRY = '.list-group-item, .interactable';
+    const menuEntries = (menu) => [...menu.querySelectorAll(MENU_ENTRY)].filter((x) => !x.querySelector(MENU_ENTRY) && x.textContent.trim() && isShown(x));
+    const visibleText = (element) => element.innerText.replace(/\s+/g, '');
+    /** Whether a floating box is a menu: marked as a list, or with nothing in it but entries. Others are windows. */
+    const isMenu = (element) => !element.matches('dialog, #movingDivs, #toast-container')
+        && menuEntries(element).length > 0
+        && (!!element.querySelector(':scope > .list-group')
+            || (!element.querySelector('input, textarea, select, iframe') && visibleText(element) === menuEntries(element).map(visibleText).join('')));
+    /** Menus that extensions show over the page. */
+    const floatingMenus = () => [...document.querySelectorAll('body > *')].filter((x) => x.getClientRects().length && isMenu(x));
+    /** Windows that extensions put straight on the page, over everything. */
+    const floatingWindows = () => [...document.querySelectorAll('body > :not(dialog, #movingDivs, #toast-container)')].filter((x) => {
+        const { position, visibility, pointerEvents } = getComputedStyle(x);
+        return ['fixed', 'absolute'].includes(position) && visibility !== 'hidden' && pointerEvents !== 'none'
+            && x.offsetWidth >= 200 && x.offsetHeight >= 100 && !isMenu(x);
+    });
     const openDrawers = () => [...document.querySelectorAll('#top-settings-holder .drawer-content.openDrawer')];
     const popupCount = () => document.querySelectorAll('dialog.popup[open]').length;
 
@@ -1189,23 +1204,29 @@
         const action = listedActions.get(key);
         if (!action?.element.isConnected) throw new Error('That button is gone. Open the menu again.');
         const before = {
-            rows: new Set(listActions('wand').map((x) => x.element)), lists: floatingLists(), drawers: openDrawers(), popups: popupCount(), panels: shownPanels.length,
+            rows: new Set(listActions('wand').map((x) => x.element)), menus: floatingMenus(), windows: floatingWindows(), drawers: openDrawers(), popups: popupCount(), panels: shownPanels.length,
         };
         lastActionLabel = action.label;
+        const findWindow = () => floatingWindows().find((x) => !before.windows.includes(x));
 
         const findOpened = async () => {
             if (heldFileInput) return { opens: 'files' };
             if (popupCount() > before.popups) return { opens: 'popup' };
             if (shownPanels.length > before.panels) return { opens: 'panel' };
             if (openDrawers().some((drawer) => !before.drawers.includes(drawer))) return { opens: 'drawer' };
-            const list = floatingLists().find((x) => !before.lists.includes(x));
-            const rows = list
-                ? [...list.querySelectorAll('.list-group-item')].filter(isShown).map((element) => ({ element, label: element.textContent.trim().replace(/\s+/g, ' ') })).filter((x) => x.label)
+            const menu = floatingMenus().find((x) => !before.menus.includes(x));
+            const rows = menu
+                ? menuEntries(menu).map((element) => ({ element, label: element.textContent.trim().replace(/\s+/g, ' ') }))
                 : listActions('wand').filter((x) => !before.rows.has(x.element));
-            if (!rows.length) return null;
-            // The page's own list would show beside the app's submenu.
-            list?.closest('body > *')?.classList.add('st-companion-unseen');
-            actionMenus.push({ opener: action.element, rows: rows.map((x) => x.element), list: list ?? null });
+            if (!rows.length) {
+                const opened = findWindow();
+                if (!opened) return null;
+                showAsPanel(opened);
+                return { opens: 'panel' };
+            }
+            // The page's own menu would show beside the app's submenu.
+            menu?.classList.add('st-companion-unseen');
+            actionMenus.push({ opener: action.element, rows: rows.map((x) => x.element), floating: menu ?? null });
             return { opens: 'menu', title: action.label, items: await describeActions(rows) };
         };
 
@@ -1219,6 +1240,8 @@
             return { opens: 'nothing' };
         });
         if (opened.opens !== 'menu') await closeActionMenus({ all: true });
+        // Some windows load something first.
+        if (opened.opens === 'nothing') until(findWindow, 3000).then(() => { const late = findWindow(); if (late && isCompanion()) showAsPanel(late); });
         return opened;
     }
 
@@ -1227,11 +1250,11 @@
         do {
             const menu = actionMenus.pop();
             if (!menu) return;
-            if (menu.list) {
-                // Choosing from it or a click elsewhere closes such a list.
-                if (menu.list.getClientRects().length) document.body.click();
-                await until(() => !menu.list.getClientRects().length, 600);
-                menu.list.closest('body > *')?.classList.remove('st-companion-unseen');
+            if (menu.floating) {
+                // Choosing from it or a click elsewhere closes such a menu.
+                if (menu.floating.getClientRects().length) document.body.click();
+                await until(() => !menu.floating.getClientRects().length, 600);
+                menu.floating.classList.remove('st-companion-unseen');
             } else if (listActions('wand').some((x) => menu.rows.includes(x.element))) {
                 menu.opener.click();
             }
@@ -1254,7 +1277,13 @@
     let parkedPanels = [];
     let postedPanel = 'null';
 
-    const openPanels = () => [...document.querySelectorAll('#movingDivs > *')].filter(isShown);
+    /** Windows outside that layer that a button in the app opened. Others stay as they are: they can be decoration. */
+    let pageWindows = [];
+
+    const openPanels = () => {
+        pageWindows = pageWindows.filter((x) => x.isConnected && isShown(x));
+        return [...document.querySelectorAll('#movingDivs > *')].filter(isShown).concat(pageWindows);
+    };
 
     function panelTitle(panel) {
         const heading = panel.querySelector('.dragTitle span, .dragTitle b, h1, h2, h3, h4, .inline-drawer-header b')?.textContent.trim().replace(/\s+/g, ' ');
@@ -1286,7 +1315,7 @@
     async function closePanel() {
         const panel = shownPanels.at(-1);
         if (!panel) return;
-        panel.querySelector('.floating_panel_close, .dragClose')?.click();
+        panel.querySelector(pageWindows.includes(panel) ? '[class*="close" i]' : '.floating_panel_close, .dragClose')?.click();
         // Some take a moment to fade. One without a button just goes out of sight, as it can open again.
         if (!await until(() => !panel.isConnected || !isShown(panel), 800)) panel.style.display = 'none';
         pushPanel();
@@ -1296,9 +1325,19 @@
         while (shownPanels.length) await closePanel();
     }
 
+    const panelWatcher = new MutationObserver(pushPanelSoon);
+
     function watchPanels() {
         const layer = document.getElementById('movingDivs');
-        if (layer) new MutationObserver(pushPanelSoon).observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+        if (layer) panelWatcher.observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+        panelWatcher.observe(document.body, { childList: true });
+    }
+
+    /** Gives a window on the page the panel view. */
+    function showAsPanel(element) {
+        pageWindows.push(element);
+        panelWatcher.observe(element, { attributes: true, attributeFilter: ['style', 'class'] });
+        pushPanel();
     }
 
     // Long-press on a message asks the app for its native message menu.
