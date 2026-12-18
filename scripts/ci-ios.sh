@@ -76,6 +76,29 @@ if [ "$STATUS" -ne 0 ]; then
     exit "$STATUS"
 fi
 
+# Services that take the processor from the app and do nothing for the tests. Logging (diagnosticd) alone used more
+# than the app did. Only on a CI machine, which is thrown away afterwards; never on somebody's Mac.
+quiet_host() {
+    [ -n "${CI:-}" ] || return 0
+    step "Turning off logging and Spotlight on this CI machine"
+    sudo -n mdutil -a -i off > /dev/null || true
+    sudo -n launchctl bootout system/com.apple.diagnosticd || true
+}
+quiet_simulator() {
+    [ -n "${CI:-}" ] || return 0
+    xcrun simctl spawn "$1" launchctl bootout system/com.apple.diagnosticd || true
+    step "Logging services still running: $(pgrep -x diagnosticd | wc -l | tr -d ' ')"
+}
+
+# The first start of an app takes longest, and XCTest gives up on a start after a minute.
+warm_up() {
+    step "Starting the app once before the tests"
+    limited 180 xcrun simctl install "$1" "$DERIVED/Build/Products/Debug-iphonesimulator/SillyTavern.app" || return 0
+    limited 180 xcrun simctl launch "$1" com.wolfsblvt.sillytavern || return 0
+    sleep 20
+    xcrun simctl terminate "$1" com.wolfsblvt.sillytavern || true
+}
+
 # Booting first keeps a slow or stuck simulator apart from the tests.
 boot() {
     step "Booting $1"
@@ -177,7 +200,7 @@ test_on() {
     local status=${PIPESTATUS[0]}
     kill "$recorder" 2>/dev/null
     set -e
-    step "Tests on the $name finished with status $status"
+    step "Tests on the $name finished with status $status, highest load $(awk '/ load /{ if ($4 + 0 > max) max = $4 + 0 } END { print max + 0 }' "$OUT/load-$name.log")"
     if [ "$status" -ne 0 ] && [ -f "$OUT/sillytavern.log" ]; then
         echo "::group::The test SillyTavern's last messages"
         tail -n 60 "$OUT/sillytavern.log"
@@ -198,10 +221,13 @@ test_on() {
 }
 
 STATUS=0
+quiet_host
 for family in "${FAMILIES[@]}"; do
     device="$(device_for "$family")"
     boot "$device"
+    quiet_simulator "$device"
     settle
+    warm_up "$device"
     test_on "$family" "$device" 1800 || STATUS=$?
     xcrun simctl shutdown "$device" || true
 done
