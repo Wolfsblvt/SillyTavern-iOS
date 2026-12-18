@@ -170,10 +170,13 @@
     /** Chat switches asked for by the app that are still running. Until they finish, no chat is settled. */
     let switching = 0;
     let lastSwitch = Promise.resolve();
+    /** The chat that is opening last, until another switch is asked for or it is open. */
+    let opening = null;
 
     /** Runs one chat switch at a time, so quick taps end on the chat tapped last, and answers with the chat it ended on. */
     function switchChat(change) {
         switching++;
+        opening = null;
         // Going to another chat ends an open persona question, or this would wait behind it.
         if (personaAsk) settlePersonaAsk(null);
         const run = lastSwitch.then(change).finally(() => { switching--; });
@@ -460,7 +463,19 @@
 
     // ---------- Actions ----------
 
-    const openChat = (args) => switchChat(() => selectChat(args));
+    /**
+     * Opens a chat. A tap and the screen it leads to can both ask for the same one: the second joins the first,
+     * as a switch of its own would end the persona question the first is waiting on.
+     */
+    function openChat(args) {
+        const { avatar = null, groupId = null, chat = null } = args;
+        if (opening && opening.avatar === avatar && opening.groupId === groupId && (!chat || opening.chat === chat)) return opening.done;
+        const done = switchChat(() => selectChat(args));
+        const mine = opening = { avatar, groupId, chat, done };
+        const finish = () => { if (opening === mine) opening = null; };
+        done.then(finish, finish);
+        return done;
+    }
     const newChat = (args) => switchChat(() => startChat(args));
 
     async function selectChat({ avatar = null, groupId = null, chat = null }) {

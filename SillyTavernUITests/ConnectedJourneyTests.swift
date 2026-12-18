@@ -74,7 +74,12 @@ final class ConnectedJourneyTests: XCTestCase {
     /// The app's own words on screen, so a failed run's log says which state it was stuck in.
     @MainActor
     private func visibleText(_ app: XCUIApplication) -> String {
-        app.staticTexts.allElementsBoundByIndex.prefix(12).map(\.label).joined(separator: " | ")
+        // One snapshot: looking the texts up one by one fails the test when the screen changes meanwhile.
+        func texts(_ element: XCUIElementSnapshot) -> [String] {
+            (element.elementType == .staticText ? [element.label] : []) + element.children.flatMap { texts($0) }
+        }
+        guard let screen = try? app.snapshot() else { return "nothing readable" }
+        return texts(screen).prefix(20).map { String($0.prefix(60)) }.joined(separator: " | ")
     }
 
     /// A group chat: Who answers next picks a member, the dock shows the choice, and a sent message
