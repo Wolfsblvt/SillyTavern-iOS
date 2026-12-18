@@ -34,7 +34,8 @@ struct ReplyNotificationTests {
         #expect(item.request.httpMethod == "POST")
         #expect(item.request.value(forHTTPHeaderField: "X-CSRF-Token") == "abc")
         #expect(item.request.value(forHTTPHeaderField: "Cookie") == "session=1")
-        let body = try #require(try JSONSerialization.jsonObject(with: #require(item.request.httpBody)) as? [String: Any])
+        let sent = try #require(item.request.httpBody)
+        let body = try #require(try JSONSerialization.jsonObject(with: sent) as? [String: Any])
         #expect(body["id"] as? String == "reply-1")
         #expect(body["offset"] as? Int == 0)
     }
