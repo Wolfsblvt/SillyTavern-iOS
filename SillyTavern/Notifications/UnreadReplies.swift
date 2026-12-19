@@ -10,18 +10,24 @@ import Observation
 final class UnreadReplies {
     static let shared = UnreadReplies()
 
-    /// The chats with a new message, by server and then by character or group.
-    private var chats: [String: [String: [String]]]
+    /// Where the new part begins in each chat that has one, by server, character or group, and chat.
+    private var chats: [String: [String: [String: Int]]]
     @ObservationIgnored private let defaults: UserDefaults
-    private static let key = "unread.v1"
+    private static let unknown = -1
+    private static let key = "unread.v2"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        chats = defaults.dictionary(forKey: Self.key) as? [String: [String: [String]]] ?? [:]
+        chats = defaults.dictionary(forKey: Self.key) as? [String: [String: [String: Int]]] ?? [:]
     }
 
     func contains(_ thread: STThread, on server: UUID) -> Bool {
-        chats[server.uuidString]?[thread.subject.key]?.contains(thread.chatId) ?? false
+        chats[server.uuidString]?[thread.subject.key]?[thread.chatId] != nil
+    }
+
+    /// The index the new messages begin at, if the app knows it. The user's own message may come first.
+    func beginning(of thread: STThread, on server: UUID) -> Int? {
+        chats[server.uuidString]?[thread.subject.key]?[thread.chatId].flatMap { $0 == Self.unknown ? nil : $0 }
     }
 
     /// Whether any chat with them has a new message.
@@ -29,9 +35,10 @@ final class UnreadReplies {
         chats[server.uuidString]?[subject.key] != nil
     }
 
-    func mark(_ thread: STThread, on server: UUID) {
+    /// Further messages don't move the beginning.
+    func mark(_ thread: STThread, from index: Int?, on server: UUID) {
         guard !contains(thread, on: server) else { return }
-        chats[server.uuidString, default: [:]][thread.subject.key, default: []].append(thread.chatId)
+        chats[server.uuidString, default: [:]][thread.subject.key, default: [:]][thread.chatId] = index ?? Self.unknown
         save()
     }
 
@@ -47,7 +54,7 @@ final class UnreadReplies {
     }
 
     private func filter(_ subject: STSubject, on server: UUID, _ isKept: (String) -> Bool) {
-        let kept = (chats[server.uuidString]?[subject.key] ?? []).filter(isKept)
+        let kept = (chats[server.uuidString]?[subject.key] ?? [:]).filter { isKept($0.key) }
         chats[server.uuidString]?[subject.key] = kept.isEmpty ? nil : kept
         save()
     }
@@ -61,10 +68,12 @@ final class UnreadReplies {
 }
 
 extension STChatState {
-    /// The chat got a message the user didn't write since `earlier`: a reply, another swipe or a picture.
-    func hasNewMessage(since earlier: STChatState) -> Bool {
-        guard thread != nil, thread == earlier.thread, let last, !last.isUser, !last.isGreeting else { return false }
-        guard let before = earlier.last else { return true }
-        return last.index > before.index || (last.index == before.index && last.swipeCount > before.swipeCount)
+    /// Where the messages begin that came since `earlier`, if the last one isn't the user's: a reply, another swipe
+    /// or a picture. What the user wrote before it counts too.
+    func newMessages(since earlier: STChatState) -> Int? {
+        guard thread != nil, thread == earlier.thread, let last, !last.isUser, !last.isGreeting else { return nil }
+        guard let before = earlier.last else { return 0 }
+        if last.index > before.index { return before.index + 1 }
+        return last.index == before.index && last.swipeCount > before.swipeCount ? last.index : nil
     }
 }

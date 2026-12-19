@@ -228,7 +228,7 @@ struct ProfileView: View {
     }
 
     private func open(chatFile: String) {
-        Task { await runtime.open(subject, chatFile: chatFile) }
+        runtime.openListed(subject, chatFile: chatFile)
         navigator.show(.chat(subject))
     }
 

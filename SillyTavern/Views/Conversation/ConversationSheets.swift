@@ -67,7 +67,7 @@ private struct ChatsSheet: View {
                             selected: chat.fileName == runtime.chat.chatId,
                             unread: runtime.isUnread(subject, chatFile: chat.fileName)
                         ) {
-                            Task { await runtime.open(subject, chatFile: chat.fileName) }
+                            runtime.openListed(subject, chatFile: chat.fileName)
                             sheet = nil
                         }
                         .contextMenu {

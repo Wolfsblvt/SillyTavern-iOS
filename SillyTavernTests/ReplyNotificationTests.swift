@@ -112,11 +112,12 @@ struct ReplyNotificationTests {
         let home = UUID(), other = UUID()
         let thread = try #require(try ticket().thread)
         let older = STThread(subject: thread.subject, chatId: "Tomo - 0")
-        unread.mark(thread, on: home)
+        unread.mark(thread, from: 12, on: home)
         unread.clear(older, on: home)
         // The app may be ended before the user comes back.
         let reloaded = UnreadReplies(defaults: defaults)
         #expect(reloaded.contains(thread, on: home))
+        #expect(reloaded.beginning(of: thread, on: home) == 12)
         #expect(!reloaded.contains(older, on: home))
         #expect(!reloaded.contains(thread, on: other))
         reloaded.clear(thread, on: home)
@@ -128,9 +129,12 @@ struct ReplyNotificationTests {
         let unread = UnreadReplies(defaults: defaults)
         let home = UUID(), tomo = STSubject.character("Tomo.png")
         let first = STThread(subject: tomo, chatId: "Tomo - 1"), second = STThread(subject: tomo, chatId: "Tomo - 2")
-        unread.mark(first, on: home)
-        unread.mark(second, on: home)
-        unread.mark(second, on: home)
+        unread.mark(first, from: nil, on: home)
+        unread.mark(second, from: 3, on: home)
+        unread.mark(second, from: 5, on: home)
+        // It begins with the first new message, and a picture doesn't say where it went.
+        #expect(unread.beginning(of: second, on: home) == 3)
+        #expect(unread.beginning(of: first, on: home) == nil)
         unread.clear(second, on: home)
         #expect(unread.contains(first, on: home))
         #expect(!unread.contains(second, on: home))
@@ -188,14 +192,15 @@ struct ReplyNotificationTests {
             state.last = STLastMessage(index: index, isUser: isUser, swipeId: swipes - 1, swipeCount: swipes, isGreeting: greeting)
             return state
         }
-        #expect(chat(4).hasNewMessage(since: chat(2)))
-        #expect(chat(4, swipes: 2).hasNewMessage(since: chat(4)))
+        #expect(chat(4).newMessages(since: chat(2)) == 3)
+        #expect(chat(1).newMessages(since: chat(0, greeting: true)) == 1)
+        #expect(chat(4, swipes: 2).newMessages(since: chat(4)) == 4)
         // The user's own message without a reply, a swipe back, a deletion, and another chat.
-        #expect(!chat(5, isUser: true).hasNewMessage(since: chat(4)))
-        #expect(!chat(4).hasNewMessage(since: chat(4)))
-        #expect(!chat(2).hasNewMessage(since: chat(4)))
-        #expect(!chat(9).hasNewMessage(since: chat(2, chatId: "Tomo - 2")))
-        #expect(!chat(0, greeting: true).hasNewMessage(since: .none))
+        #expect(chat(5, isUser: true).newMessages(since: chat(4)) == nil)
+        #expect(chat(4).newMessages(since: chat(4)) == nil)
+        #expect(chat(2).newMessages(since: chat(4)) == nil)
+        #expect(chat(9).newMessages(since: chat(2, chatId: "Tomo - 2")) == nil)
+        #expect(chat(0, greeting: true).newMessages(since: .none) == nil)
     }
 
     @Test func staysQuietAboutWhatTheUserTurnedOff() throws {

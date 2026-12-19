@@ -76,8 +76,8 @@ final class ConnectedJourneyTests: XCTestCase {
         // On iPad the list stands beside the chat, so the chat stays on screen.
         if pad { return }
         composer.tap()
-        // The mock model answers this one after ten seconds.
-        composer.typeText("Take a breath.")
+        // The mock model answers this one after ten seconds, with more than fits on the screen.
+        composer.typeText("Take a moment.")
         app.buttons["send"].tap()
         waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
         app.buttons["Back to Chats"].tap()
@@ -86,6 +86,9 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Unread")
         unread.tap()
         XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 2)
+        keepScreenshot(app, "Opened where the new part begins")
+        assertBeginsAtTheTop(webText(app, ["worth the wait"]), in: app)
         app.buttons["Back to Chats"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         XCTAssertFalse(unread.exists, "The dot stayed after the chat was opened.")
@@ -757,9 +760,7 @@ final class ConnectedJourneyTests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         keepScreenshot(app, "Reply after a notification")
         // The reply is longer than the screen, and the notification leads to its beginning.
-        let beginning = webText(app, ["worth the wait"]).frame
-        let header = app.buttons["chat-title"].frame
-        XCTAssertTrue(beginning.minY > header.minY && beginning.maxY < app.windows.firstMatch.frame.midY, "The reply does not begin at the top. It begins at \(beginning), and the header is at \(header).")
+        assertBeginsAtTheTop(webText(app, ["worth the wait"]), in: app)
     }
 
     /// Work that goes on while the app is away, each part longer than iOS lets an app run in the background: a picture,
@@ -811,6 +812,13 @@ final class ConnectedJourneyTests: XCTestCase {
         let deadline = Date().addingTimeInterval(5)
         while element.frame.maxY > dock.frame.minY, Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
         XCTAssertLessThanOrEqual(element.frame.maxY, dock.frame.minY, message)
+    }
+
+    /// The chat was opened at this reply, which is longer than the screen, so it begins right below the header.
+    @MainActor
+    private func assertBeginsAtTheTop(_ beginning: XCUIElement, in app: XCUIApplication) {
+        let frame = beginning.frame, header = app.buttons["chat-title"].frame
+        XCTAssertTrue(frame.minY > header.minY && frame.maxY < app.windows.firstMatch.frame.midY, "The reply does not begin at the top. It begins at \(frame), and the header is at \(header).")
     }
 
     /// The ways out of the app, best first. The iPhone Duo's simulator ignores the Home button, and opening
