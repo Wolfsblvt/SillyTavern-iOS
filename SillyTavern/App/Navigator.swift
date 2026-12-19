@@ -20,7 +20,19 @@ final class Navigator {
     var chatsPath: [Route] = []
     var libraryPath: [Route] = []
     var detailPath: [Route] = []
-    var wide = false
+    /// Opening the Duo, turning a large iPhone or resizing a window changes the layout. What was open stays open.
+    var wide = false {
+        didSet {
+            guard wide != oldValue else { return }
+            if wide {
+                detailPath = tab == .chats ? chatsPath : libraryPath
+            } else if tab == .chats {
+                chatsPath = detailPath
+            } else {
+                libraryPath = detailPath
+            }
+        }
+    }
     var showSettings = false
 
     /// The stack the current layout pushes onto.
