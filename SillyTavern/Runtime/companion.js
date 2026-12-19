@@ -1003,6 +1003,15 @@
         return { blocks: blocks.filter(({ runs }) => runs.some(({ text }) => text.trim())), checkboxes };
     }
 
+    /** Names of the popups' controls. A control keeps its own, so an answer can't end up at another one. */
+    const controlKeys = new WeakMap();
+    let lastControlKey = 0;
+
+    function controlKey(element) {
+        if (!controlKeys.has(element)) controlKeys.set(element, `control-${++lastControlKey}`);
+        return controlKeys.get(element);
+    }
+
     const fieldValue = (element) => (element.type === 'checkbox' ? String(element.checked) : element.value);
 
     /** What the app needs to draw the popup. Throws NotPlain when the page has to show it. */
@@ -1019,7 +1028,7 @@
         const elements = new Map();
         const fields = [];
         const addField = (element, type, label, hint) => {
-            const key = `field-${fields.length}`;
+            const key = controlKey(element);
             elements.set(key, element);
             const value = fieldValue(element);
             // The app keeps what the user types and takes a value from here only when the page set it.
@@ -1049,7 +1058,7 @@
 
         const buttons = [];
         const addButton = (element, label) => {
-            const key = `button-${buttons.length}`;
+            const key = controlKey(element);
             elements.set(key, element);
             const result = element.dataset.result;
             buttons.push({
@@ -1169,8 +1178,11 @@
     /** Answers a popup with one of its buttons. A popup can refuse to close; then it stays as it is. */
     async function answerPopup({ id, button, values }) {
         const entry = nativePopup(id);
+        // The page may have changed a moment ago. The answer has to fit what is there now.
+        pushPopup();
+        nativePopup(id);
         const element = entry.elements.get(button);
-        if (!element) throw new Error('SillyTavern changed its question. Look at it again.');
+        if (!element || Object.keys(values ?? {}).some((key) => !entry.elements.has(key))) throw new Error('SillyTavern changed its question. Look at it again.');
         for (const [key, value] of Object.entries(values ?? {})) setField(entry, key, value);
         for (const field of entry.elements.values()) {
             if (field.matches('input:not([type="checkbox"]), textarea')) field.dispatchEvent(new Event('change', { bubbles: true }));

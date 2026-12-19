@@ -48,6 +48,7 @@ final class AppModel {
         servers.remove(profile.id)
         CredentialStore().removeBasicAuth(for: profile.id)
         UnreadReplies.shared.forget(profile.id)
+        ReplyWaiter.shared.dismiss(profile.id)
     }
 
     /// Back to the connection screen without forgetting the server or its session.
