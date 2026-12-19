@@ -754,7 +754,12 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 90), "The reply is not in the chat. On screen: \(visibleText(app))")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
+        Thread.sleep(forTimeInterval: 2)
         keepScreenshot(app, "Reply after a notification")
+        // The reply is longer than the screen, and the notification leads to its beginning.
+        let beginning = webText(app, ["worth the wait"]).frame
+        let header = app.buttons["chat-title"].frame
+        XCTAssertTrue(beginning.minY > header.minY && beginning.maxY < app.windows.firstMatch.frame.midY, "The reply does not begin at the top. It begins at \(beginning), and the header is at \(header).")
     }
 
     /// Work that goes on while the app is away, each part longer than iOS lets an app run in the background: a picture,

@@ -129,7 +129,7 @@ A new chat shows the character's greeting and offers its alternate greetings as 
 
 - The **left screen edge always goes back**, and a back button is always there too. Edge-back can be turned off in Settings.
 - Swipes take the horizontal drag on the last reply, not the screen edge.
-- **Notifications land on the message.** A notification opens the conversation at the message it announced, and the notification text follows the swipe that is shown.
+- **Notifications land on the message.** A notification opens the conversation where the message it announced begins. It says who replied, but not what, as a locked phone shows it to everyone.
 
 ## Full SillyTavern
 

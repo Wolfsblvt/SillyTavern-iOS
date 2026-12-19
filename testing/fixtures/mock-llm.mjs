@@ -75,6 +75,9 @@ const groupLines = [
     '*Ilse draws her hood back and listens, head tilted.* "The bell is on the east side. And it is not ringing in time with the wind."',
 ];
 
+/** Longer than any screen, to see where a notification about it leads. */
+const longReply = ['Well. That was worth the wait.', ...Array.from({ length: 24 }, (_, i) => `${i + 1}. ${'One more thing about that evening, as it has to be told in order. '.repeat(3).trim()}`), 'And that is all of it.'].join('\n\n');
+
 /** What is answered late: long after iOS has suspended an app in the background, or once the user has left the chat. */
 const SLOW = [[/take your time/i, 100_000], [/take a minute/i, 60_000], [/take a breath/i, 10_000]];
 const pauseFor = (text) => SLOW.find(([words]) => words.test(text))?.[1] ?? 0;
@@ -95,6 +98,7 @@ function pickReply(body) {
     const all = messages.map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
     const last = lastUserText(body);
     counter++;
+    if (/take your time/.test(last)) return longReply;
     if (pauseFor(last)) return 'Well. That was worth the wait.';
     if (/status|report|scan/.test(last) || /KESTREL|Juniper/.test(all) && counter % 2 === 0) return shipStatus(counter);
     if (/Juniper/.test(all)) return 'I ran the numbers twice, Captain. The second time was purely to enjoy being right. We have fuel for the jump, air for nine days, and coffee for *two*, which I am told is the real emergency.';
