@@ -78,6 +78,8 @@ final class STRuntime: NSObject {
 
     private(set) var phase: ConnectionPhase = .loading
     private(set) var presentation: PagePresentation = .companion
+    /// How much of the page the app's bars and the keyboard cover.
+    private var transcriptInsets: (top: CGFloat, bottom: CGFloat) = (0, 0)
     private(set) var snapshot: STSnapshot?
     private(set) var personas = STPersonas()
     /// SillyTavern waits for the user to pick one of several connected personas.
@@ -463,7 +465,13 @@ final class STRuntime: NSObject {
 
     /// Keeps the transcript's text clear of the native bars floating over it.
     func setTranscriptInsets(top: CGFloat, bottom: CGFloat) {
+        transcriptInsets = (top, bottom)
+        sendTranscriptInsets()
+    }
+
+    private func sendTranscriptInsets() {
         guard phase.showsSession else { return }
+        let (top, bottom) = transcriptInsets
         Task { try? await bridge.run("setInsets", ["top": Double(top), "bottom": Double(bottom)]) }
     }
 
@@ -488,6 +496,8 @@ final class STRuntime: NSObject {
             if phase == .setup { presentation = .companion }
             phase = .ready
             setPresentation(presentation)
+            // A page that loaded again doesn't know them, and they need not change for a while.
+            sendTranscriptInsets()
             shareDraftSoon()
             Task { await refreshAll() }
             reopenChat()
