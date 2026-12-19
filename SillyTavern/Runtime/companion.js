@@ -689,6 +689,8 @@
 
     /** Where the user is in the chat, as of the last scroll. Once the chat's size has changed it can't be read any more. */
     let lastPlace = null;
+    /** Without a width, the chat is thousands of screens long and scrolls anywhere. */
+    let hadNoWidth = false;
 
     const transcript = () => document.getElementById('chat');
 
@@ -715,7 +717,14 @@
     /** Between scrolls the chat can still grow, or another one opens, so it is read anew unless its size has changed. */
     function notePlace() {
         const { clientWidth, clientHeight } = transcript();
-        if (!lastPlace || (lastPlace.size[0] === clientWidth && lastPlace.size[1] === clientHeight)) lastPlace = readPlace();
+        if (lastPlace && !clientWidth) {
+            hadNoWidth = true;
+        } else if (hadNoWidth) {
+            hadNoWidth = false;
+            returnTo(lastPlace);
+        } else if (!lastPlace || (lastPlace.size[0] === clientWidth && lastPlace.size[1] === clientHeight)) {
+            lastPlace = readPlace();
+        }
         return lastPlace;
     }
 
@@ -760,7 +769,6 @@
     function keepPlaceWhenSizeChanges() {
         notePlace();
         transcript().addEventListener('scroll', notePlace, { passive: true });
-        let hadNoWidth = false;
         // Made after SillyTavern's own observer, so it has the last word here too.
         new ResizeObserver(() => {
             const { clientWidth, clientHeight } = transcript();
