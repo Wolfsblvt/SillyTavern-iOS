@@ -336,6 +336,7 @@ final class STRuntime: NSObject {
     /// Signs out of this server: removes its session cookies and saved basic-auth credentials.
     func signOut() async {
         disconnect()
+        ReplyWaiter.shared.dismiss(profile.id)
         credentials.removeBasicAuth(for: profile.id)
         let store = webView.configuration.websiteDataStore
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
@@ -754,12 +755,21 @@ final class STRuntime: NSObject {
     }
 
     func chats(of subject: STSubject) async -> [STChatFile] {
+        let found: [STChatFile]?
         switch subject {
         case .character(let avatar):
-            (try? await bridge.call("characterChats", ["avatar": avatar], as: [STChatFile].self)) ?? []
+            found = try? await bridge.call("characterChats", ["avatar": avatar], as: [STChatFile].self)
         case .group(let id):
-            (try? await bridge.call("groupChats", ["id": id], as: [STChatFile].self)) ?? []
+            found = try? await bridge.call("groupChats", ["id": id], as: [STChatFile].self)
         }
+        guard let chats = found else { return [] }
+        // A chat that was deleted or renamed anywhere would keep its dot for good.
+        UnreadReplies.shared.keep(only: chats.map(\.fileName), of: subject, on: profile.id)
+        return chats
+    }
+
+    func isUnread(_ subject: STSubject, chatFile: String) -> Bool {
+        UnreadReplies.shared.contains(STThread(subject: subject, chatId: chatFile), on: profile.id)
     }
 
     func sprites(of character: STCharacter) async -> STSprites? {

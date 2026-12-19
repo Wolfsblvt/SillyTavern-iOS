@@ -190,6 +190,7 @@ struct ProfileView: View {
                     ) {
                         open(chatFile: chat.fileName)
                     } trailing: {
+                        if runtime.isUnread(subject, chatFile: chat.fileName) { UnreadDot() }
                         Image(systemName: "chevron.right").foregroundStyle(palette.tertiary)
                     }
                 }

@@ -8,7 +8,7 @@ import Foundation
 final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
     @MainActor static let shared = ReplyWaiter()
 
-    private static let identifier = "com.wolfsblvt.sillytavern.replies"
+    private let identifier: String
     /// As long as the server keeps a reply going without the page.
     private static let patience: TimeInterval = 30 * 60
 
@@ -19,10 +19,19 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
     @MainActor var onEventsHandled: (() -> Void)?
 
     /// Requests under way, by reply.
-    @MainActor private var tasks: [String: URLSessionDownloadTask] = [:]
+    @MainActor private var tasks: [String: URLSessionTask] = [:]
+    /// Servers the user signed out of. What still arrives from them is nobody's business any more.
+    @MainActor private var dismissed: Set<UUID> = []
+    /// Counts the returns of the user, so that a list of requests from before one isn't taken for current.
+    @MainActor private var returns = 0
+
+    /// iOS gives finished requests back to the session with the same identifier, also after a restart of the app.
+    init(identifier: String = "com.wolfsblvt.sillytavern.replies") {
+        self.identifier = identifier
+    }
 
     @MainActor private lazy var session: URLSession = {
-        let configuration = URLSessionConfiguration.background(withIdentifier: Self.identifier)
+        let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
         configuration.isDiscretionary = false
         configuration.sessionSendsLaunchEvents = true
         // A reply can stay quiet until it is complete.
@@ -34,10 +43,19 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
         return URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
     }()
 
-    /// Takes over what iOS finished while the app wasn't running.
-    @MainActor func resume() { _ = session }
+    /// Takes over what iOS finished while the app wasn't running, and what it still waits for.
+    @MainActor func resume() {
+        let before = returns
+        Task {
+            for task in await session.allTasks {
+                guard before == returns, let ticket = ReplyTicket(encoded: task.taskDescription), tasks[ticket.replyId] == nil else { continue }
+                tasks[ticket.replyId] = task
+            }
+        }
+    }
 
     @MainActor func wait(for requests: [ReplyRequest]) {
+        for item in requests { dismissed.remove(item.ticket.server) }
         for item in requests where tasks[item.ticket.replyId] == nil {
             let task = session.downloadTask(with: item.request)
             task.taskDescription = item.ticket.encoded
@@ -48,9 +66,20 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
 
     /// The user is back, and the page tells about its replies itself.
     @MainActor func stop() {
+        returns += 1
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
         onAnswer = nil
+        // iOS may still wait for replies from before the app was restarted.
+        Task {
+            for task in await session.allTasks where !tasks.values.contains(task) { task.cancel() }
+        }
+    }
+
+    /// The user signed out of this server or removed it.
+    @MainActor func dismiss(_ server: UUID) {
+        dismissed.insert(server)
+        stop()
     }
 
     // The session calls its delegate on the main queue.
@@ -59,13 +88,16 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
         guard let ticket = ReplyTicket(encoded: downloadTask.taskDescription),
               let response = downloadTask.response as? HTTPURLResponse else { return }
         // The file is gone once this returns.
-        let body = (try? Data(contentsOf: location, options: .mappedIfSafe)) ?? Data()
+        let body = try? Data(contentsOf: location, options: .mappedIfSafe)
         let isReply = response.value(forHTTPHeaderField: ReplyRequest.answerHeader) == ticket.replyId
-        guard let outcome = ReplyOutcome(status: response.statusCode, isReply: isReply, body: body) else { return }
-        MainActor.assumeIsolated {
-            onEnd?(ticket, outcome)
-            onAnswer?()
-        }
+        let outcome = ReplyOutcome(status: response.statusCode, isReply: isReply, body: body)
+        MainActor.assumeIsolated { finish(ticket, isReply: isReply, outcome) }
+    }
+
+    @MainActor func finish(_ ticket: ReplyTicket, isReply: Bool, _ outcome: ReplyOutcome?) {
+        guard isReply, !dismissed.contains(ticket.server) else { return }
+        if let outcome { onEnd?(ticket, outcome) }
+        onAnswer?()
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

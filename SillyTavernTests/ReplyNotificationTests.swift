@@ -50,6 +50,22 @@ struct ReplyNotificationTests {
         #expect(outcome(200, #"{"error":true}"#) == .failed)
         #expect(outcome(200, #"{"error":{"message":"No credits"}}"#) == .failed)
         #expect(outcome(502, "Bad Gateway") == .failed)
+        // An error in the middle of a stream ends the reply, as in the page.
+        #expect(outcome(200, """
+        data: {"type":"message_start","message":{"id":"not an error"}}
+
+        data: {"choices":[{"delta":{"content":"The lamp went"}}]}
+
+        data: {"error":{"message":"Provider disconnected."}}
+
+
+        """) == .failed)
+        #expect(outcome(200, "data: {\"choices\":[{\"delta\":{\"content\":\"an \\\"error\\\"\"}}],\"error\":null}\r\n\r\ndata: [DONE]\r\n\r\n") == .ready)
+        // Nobody can tell how these ended.
+        #expect(outcome(200, "data: {\"detail\":\"Model not loaded\"}\n\n") == nil)
+        #expect(outcome(200, "") == nil)
+        #expect(ReplyOutcome(status: 200, isReply: true, body: nil) == nil)
+        #expect(ReplyOutcome(status: 500, isReply: true, body: nil) == .failed)
         // The page has the reply already, or the session is over.
         #expect(outcome(404, isReply: false, "Not Found") == nil)
         #expect(outcome(403, isReply: false, "Forbidden") == nil)
@@ -92,6 +108,43 @@ struct ReplyNotificationTests {
         #expect(!reloaded.contains(thread, on: other))
         reloaded.clear(thread, on: home)
         #expect(!UnreadReplies(defaults: defaults).contains(thread, on: home))
+    }
+
+    @Test func marksEveryChatOnItsOwn() throws {
+        let defaults = try #require(UserDefaults(suiteName: "UnreadRepliesTests-\(UUID().uuidString)"))
+        let unread = UnreadReplies(defaults: defaults)
+        let home = UUID(), tomo = STSubject.character("Tomo.png")
+        let first = STThread(subject: tomo, chatId: "Tomo - 1"), second = STThread(subject: tomo, chatId: "Tomo - 2")
+        unread.mark(first, on: home)
+        unread.mark(second, on: home)
+        unread.mark(second, on: home)
+        unread.clear(second, on: home)
+        #expect(unread.contains(first, on: home))
+        #expect(!unread.contains(second, on: home))
+        #expect(UnreadReplies(defaults: defaults).contains(tomo, on: home))
+        #expect(!unread.contains(.group("Tomo.png"), on: home))
+        // A chat that was deleted or renamed elsewhere.
+        unread.keep(only: ["Tomo - 1", "Tomo - 2"], of: tomo, on: home)
+        #expect(unread.contains(tomo, on: home))
+        unread.keep(only: ["Tomo - 2"], of: tomo, on: home)
+        #expect(!unread.contains(tomo, on: home))
+    }
+
+    @Test func staysQuietAfterSigningOut() throws {
+        let waiter = ReplyWaiter(identifier: "ReplyNotificationTests-\(UUID().uuidString)")
+        var ends: [ReplyOutcome] = [], answers = 0
+        waiter.onEnd = { _, outcome in ends.append(outcome) }
+        waiter.onAnswer = { answers += 1 }
+        let ticket = try ticket()
+        waiter.finish(ticket, isReply: true, .ready)
+        // The page has to look for itself how this one ended.
+        waiter.finish(ticket, isReply: true, nil)
+        waiter.finish(ticket, isReply: false, nil)
+        #expect(ends == [.ready])
+        #expect(answers == 2)
+        waiter.dismiss(ticket.server)
+        waiter.finish(ticket, isReply: true, .ready)
+        #expect(ends == [.ready])
     }
 
     @Test func tellsNewMessagesFromTheUsersOwnChanges() {

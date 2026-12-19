@@ -64,7 +64,8 @@ private struct ChatsSheet: View {
                         ChoiceRow(
                             title: chat.fileName,
                             subtitle: "\(chat.isBranch ? "Branch · " : "")\(chat.messageCount) messages · \(RelativeTime.short(chat.lastDate))",
-                            selected: chat.fileName == runtime.chat.chatId
+                            selected: chat.fileName == runtime.chat.chatId,
+                            unread: runtime.isUnread(subject, chatFile: chat.fileName)
                         ) {
                             Task { await runtime.open(subject, chatFile: chat.fileName) }
                             sheet = nil

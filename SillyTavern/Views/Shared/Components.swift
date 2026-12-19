@@ -141,6 +141,7 @@ struct ChoiceRow<Leading: View>: View {
     var title: String
     var subtitle: String?
     var selected: Bool
+    var unread = false
     var action: () -> Void
     @ViewBuilder var leading: () -> Leading
     @Environment(\.palette) private var palette
@@ -155,6 +156,7 @@ struct ChoiceRow<Leading: View>: View {
                     .frame(width: 20)
                 leading()
                 RowText(title: title, subtitle: subtitle)
+                if unread { UnreadDot() }
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 48)
@@ -166,8 +168,21 @@ struct ChoiceRow<Leading: View>: View {
 }
 
 extension ChoiceRow where Leading == EmptyView {
-    init(title: String, subtitle: String? = nil, selected: Bool, action: @escaping () -> Void) {
-        self.init(title: title, subtitle: subtitle, selected: selected, action: action) { EmptyView() }
+    init(title: String, subtitle: String? = nil, selected: Bool, unread: Bool = false, action: @escaping () -> Void) {
+        self.init(title: title, subtitle: subtitle, selected: selected, unread: unread, action: action) { EmptyView() }
+    }
+}
+
+/// A message the user hasn't seen yet.
+struct UnreadDot: View {
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Circle()
+            .fill(palette.accent)
+            .frame(width: 10, height: 10)
+            .accessibilityElement()
+            .accessibilityLabel("New message")
     }
 }
 
