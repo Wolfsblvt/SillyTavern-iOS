@@ -16,6 +16,7 @@ struct ConversationView: View {
     @Environment(Navigator.self) private var navigator
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sheet: ConversationSheet?
     @State private var asksPersona = false
     @State private var stageOpen: Bool?
@@ -44,6 +45,11 @@ struct ConversationView: View {
         return settings.stage == .always && !composerFocused
     }
 
+    /// How something beside the chat comes and goes.
+    private func slide(from edge: Edge) -> AnyTransition {
+        reduceMotion ? .opacity : .move(edge: edge).combined(with: .opacity)
+    }
+
     /// Extensions change their lines when SillyTavern opens a chat, so they wait for it.
     private var showsStatusLines: Bool { isOpen && !runtime.statusLines.isEmpty }
 
@@ -52,20 +58,20 @@ struct ConversationView: View {
             if stage == .page {
                 StageView(subject: subject, place: .page, sheet: $sheet)
                     .frame(width: toFold)
-                    .transition(.move(edge: .leading).combined(with: .opacity))
+                    .transition(slide(from: .leading))
             }
             transcript
             if stage == .column {
                 StageView(subject: subject, place: .column, sheet: $sheet)
                     .frame(width: 320)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .transition(slide(from: .trailing))
             }
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
             max(0, (proxy.size.width + proxy.safeAreaInsets.trailing - proxy.safeAreaInsets.leading) / 2)
         } action: { toFold = $0 }
         .background { if stage == .column { ServerBackground() } }
-        .animation(.snappy(duration: 0.28), value: stage)
+        .animation(reduceMotion ? .easeInOut(duration: 0.15) : .snappy(duration: 0.28), value: stage)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .sheet(item: $sheet) { which in
@@ -142,7 +148,7 @@ struct ConversationView: View {
                     if stage == .band {
                         StageView(subject: subject, place: .band, sheet: $sheet)
                             .frame(height: bandHeight)
-                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .transition(slide(from: .top))
                     }
                     if showsStatusLines {
                         StatusLines(typing: composerFocused)
@@ -314,6 +320,7 @@ private struct ConversationHeader: View {
 private struct BesideSwitch: View {
     @Binding var beside: AppSettings.Beside
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
@@ -328,7 +335,7 @@ private struct BesideSwitch: View {
 
     private func choice(_ value: AppSettings.Beside, _ title: String, systemImage: String) -> some View {
         Button {
-            withAnimation(.snappy(duration: 0.28)) { beside = value }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { beside = value }
         } label: {
             Image(systemName: systemImage)
                 .font(.system(size: 15, weight: .medium))
@@ -351,10 +358,11 @@ private struct ColumnButton: View {
     let systemImage: String
     @Binding var isShown: Bool
     @Environment(\.palette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button {
-            withAnimation(.snappy(duration: 0.28)) { isShown.toggle() }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { isShown.toggle() }
         } label: {
             Image(systemName: systemImage)
                 .font(.system(size: 18, weight: .medium))
@@ -390,6 +398,8 @@ struct StageView: View {
         if place == .column { column } else { scene }
     }
 
+    private var isOpen: Bool { runtime.openThread(of: subject) != nil }
+
     private var column: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 4) {
@@ -413,7 +423,7 @@ struct StageView: View {
 
     private var facts: some View {
         RowGroup {
-            fact("Chat", [runtime.chat.name, runtime.chat.messageCount == 1 ? "1 message" : "\(runtime.chat.messageCount) messages"], opens: .chats)
+            fact("Chat", isOpen ? [runtime.chat.name, runtime.chat.messageCount == 1 ? "1 message" : "\(runtime.chat.messageCount) messages"] : ["Opening…"], opens: .chats)
             if let config = runtime.aiConfig {
                 if let profile = config.profiles.first(where: { $0.id == config.selectedProfile }) {
                     fact("Connection profile", [profile.name, profile.detail], opens: .ai)
@@ -466,7 +476,8 @@ struct StageView: View {
                         .contentTransition(.opacity)
                 }
             }
-            if let chat = runtime.chat.name {
+            // Until SillyTavern has opened this chat, the name is still that of the one before.
+            if let chat = isOpen ? runtime.chat.name : " " {
                 Text(chat).font(palette.font(.meta)).foregroundStyle(textColor.opacity(0.8)).lineLimit(1)
             }
         }
