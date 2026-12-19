@@ -77,6 +77,8 @@ Generated pictures take the same way: SillyTavern lists them with the pending re
 
 Its limits: iOS may put off a wait that starts in the background, such as the one for a group's second member, and lets the app wake up less often the more it does so; only what this app requested; nothing after the user swipes the app away in the app switcher, as iOS then cancels its downloads; nothing while the phone can't reach the server. A connection that fails for good is not reported as a failed reply.
 
+AI Horde is not covered either. There the page itself asks every few seconds whether the reply is done, so nothing runs while iOS suspends it, and no notification comes. Horde goes on writing, and the page asks again once the user is back. SillyTavern gives up at the first check that fails until [SillyTavern#6482](https://github.com/SillyTavern/SillyTavern/pull/6482) is in.
+
 **The dot in the chat list** marks a chat that got a reply or picture while it wasn't on screen. The app sees that from the states the page reports, and while it is suspended from the same finished downloads. Each chat has its own mark. The row stands for all chats with a character or group, so it has the dot as long as any of them is unread, and the list of their chats shows which. Opening a chat clears its mark, and a chat that was deleted or renamed loses it when that list loads. The app keeps the marks itself, per server: SillyTavern doesn't record what was read, so a message that arrived through another device gets no dot.
 
 **Still design: notifications that start elsewhere,** such as a message from another device or an extension's event.

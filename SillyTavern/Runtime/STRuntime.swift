@@ -88,6 +88,8 @@ final class STRuntime: NSObject {
     private(set) var popup: STPopup?
     /// The panel that opened in the page, in place of the chat.
     private(set) var panel: STPanel?
+    /// More buttons that a button opened while no sheet of the app was up to show them.
+    var actionMenu: STActionMenu?
     /// What extensions keep in view, in SillyTavern's order. The page sends them again after it loaded again.
     private(set) var statusLines: [STStatusLine] = []
     private(set) var theme: STTheme = .fallback
@@ -542,6 +544,10 @@ final class STRuntime: NSObject {
             if let envelope = try? decoder.decode(STBridgeEnvelope<Lines>.self, from: data) {
                 statusLines = envelope.payload.lines
             }
+        case "actionOpened":
+            if let envelope = try? decoder.decode(STBridgeEnvelope<STActionResult>.self, from: data) {
+                Task { await follow(late: envelope.payload) }
+            }
         case "personaAsk":
             struct Question: Decodable, Sendable { var ask: STPersonaAsk? }
             if let envelope = try? decoder.decode(STBridgeEnvelope<Question>.self, from: data) {
@@ -672,6 +678,19 @@ final class STRuntime: NSObject {
         }
     }
 
+    /// Shows what a button opened only after its sheet had closed, because it loads something first.
+    private func follow(late result: STActionResult) async {
+        let thread = chat.thread
+        // The sheet has to finish leaving.
+        try? await Task.sleep(for: .milliseconds(450))
+        guard presentation == .companion, chat.thread == thread else { return }
+        switch result.opens {
+        case .menu: actionMenu = result.menu
+        case .drawer: openFull()
+        default: break
+        }
+    }
+
     /// Folds up the submenu that opened last, or all of them, in the page.
     func closeActionMenus(all: Bool = false) async {
         try? await bridge.run("closeActionMenus", ["all": all])
@@ -707,6 +726,7 @@ final class STRuntime: NSObject {
         personaAsk = nil
         popup = nil
         panel = nil
+        actionMenu = nil
         deleteCommit?.cancel()
         if pendingDelete != nil {
             pendingDelete = nil
