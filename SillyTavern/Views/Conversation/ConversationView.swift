@@ -90,8 +90,10 @@ struct ConversationView: View {
         ZStack {
             ServerBackground()
             RetainedWebView(placement: runtime.placement)
-                .ignoresSafeArea()
+                // Measured before the page reaches under the bars: outside of that modifier, SwiftUI reports the room between them.
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pageFrame = $0 }
+                // Beside the bars there can be a notch or, on iPhone Duo, the clock.
+                .ignoresSafeArea(edges: .vertical)
                 .accessibilityLabel(runtime.panel?.title ?? "Messages")
             if !isOpen {
                 TranscriptLoading()
@@ -399,7 +401,14 @@ private struct Dock: View {
 
     private var actionRow: some View {
         HStack(spacing: 8) {
-            if let last = runtime.chat.last, !last.isUser {
+            if runtime.chat.replyMissing {
+                // Stopped, deleted or never asked for. After a failure the page offers this itself.
+                if !runtime.chat.generating, !runtime.chat.replyFailed {
+                    chip(label: "Get a reply", systemImage: "sparkles") {
+                        Task { await runtime.getReply() }
+                    }
+                }
+            } else if let last = runtime.chat.last, !last.isUser {
                 SwipeBar(last: last)
             }
             Spacer(minLength: 0)

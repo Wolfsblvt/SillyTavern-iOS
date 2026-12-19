@@ -54,6 +54,7 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(webText(app, replyHints).waitForExistence(timeout: 60), "No reply streamed into the transcript.")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
         keepScreenshot(app, "Conversation")
+        assertInView(webText(app, replyHints), above: composer, "The reply is behind the dock or the keyboard.")
 
         // Full SillyTavern shows the same page, then hands it back.
         app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
@@ -142,10 +143,68 @@ final class ConnectedJourneyTests: XCTestCase {
     private func visibleText(_ app: XCUIApplication) -> String {
         // One snapshot: looking the texts up one by one fails the test when the screen changes meanwhile.
         func texts(_ element: XCUIElementSnapshot) -> [String] {
-            (element.elementType == .staticText ? [element.label] : []) + element.children.flatMap { texts($0) }
+            let own = switch element.elementType {
+            case .staticText: [element.label]
+            case .button: ["[\(element.label)]"]
+            default: [String]()
+            }
+            return own + element.children.flatMap { texts($0) }
         }
         guard let screen = try? app.snapshot() else { return "nothing readable" }
-        return texts(screen).prefix(20).map { String($0.prefix(60)) }.joined(separator: " | ")
+        // A long chat fills the middle. What matters is mostly at its end and around it.
+        let all = texts(screen).map { String($0.prefix(60)) }
+        return (all.count > 60 ? all.prefix(15) + ["..."] + all.suffix(45) : all[...]).joined(separator: " | ")
+    }
+
+    /// A reply that fails says why at the end of the chat and can be tried again. A stopped one can be asked for again.
+    @MainActor
+    func testFailedReply() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear. On screen: \(visibleText(app))")
+        row.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        // The mock model refuses this one the first time.
+        composer.tap()
+        composer.typeText("Turn me down.")
+        app.buttons["send"].tap()
+        XCTAssertTrue(webText(app, ["No reply came back"]).waitForExistence(timeout: 30), "The chat does not say that the reply failed. On screen: \(visibleText(app))")
+        XCTAssertTrue(webText(app, ["wants a break"]).exists, "The chat does not say why.")
+        XCTAssertFalse(app.buttons["Get a reply"].exists, "The dock offers what the chat offers already.")
+        // What is typed meanwhile must not go along.
+        composer.tap()
+        composer.typeText("Later")
+        keepScreenshot(app, "Failed reply")
+        let tryAgain = app.webViews.buttons["Try again"].firstMatch
+        assertInView(tryAgain, above: composer, "The end of the chat is behind the dock or the keyboard.")
+        tryAgain.tap()
+        let newSwipe = app.buttons["New swipe"]
+        XCTAssertTrue(newSwipe.waitForExistence(timeout: 30), "No reply came after another try. On screen: \(visibleText(app))")
+        waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)
+        XCTAssertFalse(webText(app, ["No reply came back"]).exists, "The error stayed after the reply came.")
+        XCTAssertEqual(composer.value as? String, "Later", "The draft did not stay.")
+
+        // The mock model answers this one after ten seconds, so it can be stopped.
+        composer.tap()
+        composer.typeText(" take a breath.")
+        app.buttons["send"].tap()
+        waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
+        app.buttons["send"].tap()
+        let ask = app.buttons["Get a reply"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 30), "A stopped reply can't be asked for again. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Stopped reply")
+        ask.tap()
+        XCTAssertTrue(newSwipe.waitForExistence(timeout: 60), "No reply came after asking for it. On screen: \(visibleText(app))")
+        XCTAssertFalse(ask.exists)
     }
 
     /// A group chat: Who answers next picks a member, the dock shows the choice, and a sent message
@@ -505,6 +564,15 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         waitForPicture(app)
         keepScreenshot(app, "Picture after a notification")
+    }
+
+    /// The page has to know how much of it the dock and the keyboard cover, so the end of the chat stays above them.
+    /// Elements of a page count as hittable behind them, and a tap there goes to a key.
+    @MainActor
+    private func assertInView(_ element: XCUIElement, above dock: XCUIElement, _ message: String) {
+        let deadline = Date().addingTimeInterval(5)
+        while element.frame.maxY > dock.frame.minY, Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertLessThanOrEqual(element.frame.maxY, dock.frame.minY, message)
     }
 
     /// The ways out of the app, best first. The iPhone Duo's simulator ignores the Home button, and opening
