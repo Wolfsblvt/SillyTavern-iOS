@@ -78,6 +78,8 @@ final class STRuntime: NSObject {
 
     private(set) var phase: ConnectionPhase = .loading
     private(set) var presentation: PagePresentation = .companion
+    /// How much of the page the app's bars and the keyboard cover.
+    private var transcriptInsets: (top: CGFloat, bottom: CGFloat) = (0, 0)
     private(set) var snapshot: STSnapshot?
     private(set) var personas = STPersonas()
     /// SillyTavern waits for the user to pick one of several connected personas.
@@ -463,7 +465,13 @@ final class STRuntime: NSObject {
 
     /// Keeps the transcript's text clear of the native bars floating over it.
     func setTranscriptInsets(top: CGFloat, bottom: CGFloat) {
+        transcriptInsets = (top, bottom)
+        sendTranscriptInsets()
+    }
+
+    private func sendTranscriptInsets() {
         guard phase.showsSession else { return }
+        let (top, bottom) = transcriptInsets
         Task { try? await bridge.run("setInsets", ["top": Double(top), "bottom": Double(bottom)]) }
     }
 
@@ -488,6 +496,8 @@ final class STRuntime: NSObject {
             if phase == .setup { presentation = .companion }
             phase = .ready
             setPresentation(presentation)
+            // A page that loaded again doesn't know them, and they need not change for a while.
+            sendTranscriptInsets()
             shareDraftSoon()
             Task { await refreshAll() }
             reopenChat()
@@ -917,6 +927,12 @@ final class STRuntime: NSObject {
     func swipe(_ direction: SwipeDirection) async { await performInChat("swipe", ["direction": direction.rawValue]) }
     /// A new reply for the last message. There is no Regenerate or Continue; this replaces both.
     func newSwipe() async { await performInChat("newSwipe") }
+    /// A reply to the user's last message, when the chat ends with it. The draft stays as it is.
+    func getReply() async {
+        var args: [String: Any] = [:]
+        if chat.groupId != nil, let nextSpeaker, chat.groupMembers.contains(nextSpeaker) { args["speaker"] = nextSpeaker }
+        await performInChat("getReply", args)
+    }
 
     func runQuickReply(_ reply: STQuickReply) async {
         // Quick Replies add to what is in the chat box, or send it along.
