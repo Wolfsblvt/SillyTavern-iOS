@@ -70,21 +70,20 @@ struct ReplyRequest: Sendable {
 
     var ticket: ReplyTicket
     var request: URLRequest
+    /// The page's sign-in with the server. Not a header of the request: iOS would hand that on to wherever
+    /// the server redirects, and it follows redirects of background downloads without asking.
+    var cookies: [HTTPCookie]
 
     init(ticket: ReplyTicket, server: URL, headers: [String: String], cookies: [HTTPCookie]) {
         self.ticket = ticket
         let url = server.appending(path: "api/resumable/attach")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        for (name, value) in headers where name.lowercased() != "cookie" { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // The cookies go with this one request. The system's shared cookie jar would mix servers on one host.
-        request.httpShouldHandleCookies = false
-        for (name, value) in HTTPCookie.requestHeaderFields(with: cookies.filter { $0.belongs(to: url) }) {
-            request.setValue(value, forHTTPHeaderField: name)
-        }
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["id": ticket.replyId, "offset": 0])
         self.request = request
+        self.cookies = cookies.filter { $0.belongs(to: url) }
     }
 }
 
