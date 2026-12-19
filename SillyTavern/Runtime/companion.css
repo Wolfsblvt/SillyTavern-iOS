@@ -74,6 +74,8 @@ body.st-companion #chat {
     /* The native header and bottom band float over the transcript; these keep text clear of them. */
     padding-top: calc(var(--st-companion-top, 0px) + 6px);
     padding-bottom: calc(var(--st-companion-bottom, 0px) + 10px);
+    /* And so do these for what SillyTavern scrolls to, such as the last message in its Visual Novel Mode. */
+    scroll-padding: var(--st-companion-top, 0px) 0 var(--st-companion-bottom, 0px);
     border: 0;
     -webkit-touch-callout: none;
     overscroll-behavior: contain;
