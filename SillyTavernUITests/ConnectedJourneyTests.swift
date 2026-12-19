@@ -89,6 +89,58 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertFalse(unread.exists, "The dot stayed after the chat was opened.")
     }
 
+    /// Throwaway: what Apple's accessibility audit says about the app's own screens.
+    @MainActor
+    func testAudit() throws {
+        let server = try XCTUnwrap(serverURL)
+        continueAfterFailure = true
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+        func audit(_ screen: String) {
+            Thread.sleep(forTimeInterval: 1.2)
+            let web = app.webViews.firstMatch.exists ? app.webViews.firstMatch : nil
+            var found = 0
+            do {
+                try app.performAccessibilityAudit { issue in
+                    let element = issue.element
+                    // What is in the page belongs to SillyTavern.
+                    if let element, let web, element.exists, web.descendants(matching: element.elementType).matching(NSPredicate(format: "label == %@", element.label)).firstMatch.exists { return true }
+                    found += 1
+                    let what = element.map { "\($0.elementType.rawValue) id=\($0.identifier) '\($0.label.prefix(60))' \($0.frame.integral)" } ?? "no element"
+                    print("AUDIT \(screen) | \(issue.compactDescription) | \(what)")
+                    return true
+                }
+            } catch { print("AUDIT \(screen) failed: \(error)") }
+            print("AUDIT \(screen) | \(found) issues")
+        }
+        func done() {
+            let done = app.buttons["Done"].firstMatch
+            if done.waitForExistence(timeout: 5) { done.tap() }
+            Thread.sleep(forTimeInterval: 0.8)
+        }
+        let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200))
+        audit("chats")
+        app.buttons["settings"].firstMatch.tap()
+        audit("settings")
+        done()
+        app.buttons["Library"].firstMatch.tap()
+        audit("library")
+        app.buttons["Chats"].firstMatch.tap()
+        row.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+        audit("conversation")
+        for (name, button) in [("chats of one", "chat-title"), ("model", "Model and sampler"), ("add and open", "Add and open: attachments, tools and SillyTavern"), ("quick replies", "All Quick Replies")] {
+            app.buttons[button].firstMatch.tap()
+            audit(name)
+            done()
+        }
+    }
+
     /// Accessibility text sizes reach SillyTavern's transcript too, not only the app's own screens.
     @MainActor
     func testLargeText() throws {
