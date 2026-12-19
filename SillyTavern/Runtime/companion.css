@@ -136,6 +136,12 @@ body.st-companion > #toast-container {
     margin-top: calc(var(--st-companion-top, 0px) + 8px);
 }
 
+/* Stops what a message reports, such as a picture being made. Made for a mouse, so it gets room for a finger. */
+body.st-companion .action-loader-stop {
+    margin: -14px;
+    padding: 14px;
+}
+
 /* Long-press opens the native message menu instead of iOS text selection. Editing keeps selection. */
 body.st-companion #chat .mes:not(:has(.edit_textarea)) .mes_text {
     -webkit-user-select: none;

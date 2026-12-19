@@ -128,7 +128,7 @@ private struct NotificationRows: View {
     var body: some View {
         @Bindable var settings = settings
         RowGroup(title: "Notifications") {
-            ToggleRow(title: "Reply finished", subtitle: "When you’ve left the app", isOn: $settings.notifyReplies)
+            ToggleRow(title: "Reply finished", subtitle: "Or a picture, when you’ve left the app", isOn: $settings.notifyReplies)
             ToggleRow(title: "Generation failed", subtitle: "When you’ve left the app", isOn: $settings.notifyFailures)
             if wanted && notifications.permission == .denied {
                 RowButton(title: "Turned off in iOS Settings. Change", systemImage: "bell.slash", tinted: true) {

@@ -70,7 +70,9 @@ Long histories load the way SillyTavern loads them, with its Show more messages.
 
 **As built: "the reply is ready", without a push service ([D20](DECISIONS.md)).** The page reports the replies it waits for ([SillyTavern#6445](https://github.com/SillyTavern/SillyTavern/pull/6445)). When the user leaves the app in the middle of one, the app gives iOS a background download of that reply from the user's own server, with the page's session cookies and headers. The server answers once the reply is finished. iOS keeps the download open while the app is suspended, wakes the app at the end, and the app posts a local notification: who replied, and that the reply is ready or couldn't be generated, never its text. Tapping it opens that chat on its server. The download starts while the app is still inactive, because iOS puts off what is requested from the background. Coming back cancels it. Once on the way out, the app also asks iOS for the half minute it grants, so short replies finish in the page itself. Permission is asked on the first return from a reply that was still being written.
 
-Its limits: only replies this app requested; nothing after the user swipes the app away in the app switcher, as iOS then cancels its downloads; nothing while the phone can't reach the server. A connection that fails for good is not reported as a failed reply.
+Generated pictures take the same way: SillyTavern lists them with the pending replies, as `kind: "image"` ([SillyTavern#6448](https://github.com/SillyTavern/SillyTavern/pull/6448)), and the notification says "The picture is ready".
+
+Its limits: only what this app requested; nothing after the user swipes the app away in the app switcher, as iOS then cancels its downloads; nothing while the phone can't reach the server. A connection that fails for good is not reported as a failed reply.
 
 **Still design: notifications that start elsewhere,** such as a message from another device or an extension's event.
 

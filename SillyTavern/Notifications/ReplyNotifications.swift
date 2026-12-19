@@ -38,13 +38,18 @@ final class ReplyNotifications {
         center.removeAllDeliveredNotifications()
     }
 
-    /// The words never include the reply, as a locked phone shows them to everyone.
+    /// The words never include the reply or what a picture shows, as a locked phone shows them to everyone.
     static func content(for ticket: ReplyTicket, _ outcome: ReplyOutcome) -> UNMutableNotificationContent? {
         guard outcome == .ready ? ticket.announcesReply : ticket.announcesFailure else { return nil }
         let content = UNMutableNotificationContent()
         content.title = ticket.speaker
         if let group = ticket.group { content.subtitle = group }
-        content.body = outcome == .ready ? "The reply is ready." : "The reply couldn’t be generated."
+        content.body = switch (outcome, ticket.isPicture) {
+        case (.ready, false): "The reply is ready."
+        case (.failed, false): "The reply couldn’t be generated."
+        case (.ready, true): "The picture is ready."
+        case (.failed, true): "The picture couldn’t be generated."
+        }
         content.sound = .default
         content.threadIdentifier = ticket.subject?.key ?? ""
         if let encoded = ticket.encoded { content.userInfo = [ticketKey: encoded] }
