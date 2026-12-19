@@ -81,10 +81,14 @@ export const GROUPS = {
 };
 
 export const PERSONAS = [
-    { id: 'sam', name: 'Sam', note: 'Default persona', colour: '#4a6a8a' },
+    { id: 'sam', name: 'Sam', note: 'Relief keeper, new to the coast', colour: '#4a6a8a' },
     { id: 'halden', name: 'Ser Halden', note: 'A tired knight, for the Ember Road', colour: '#7a5a3a' },
     { id: 'pilot', name: 'Pilot Arlo', note: 'Calder crew', colour: '#2f7a72' },
 ];
+
+// What SillyTavern remembers about personas: one locked to a chat wins, then those connected to the character or
+// group, then the default. The Ember Road has two connected personas, so a chat without a lock asks which one.
+export const PERSONA_LINKS = { fallback: 'sam', chats: {}, subjects: { ember: ['halden', 'sam'], juniper: ['pilot'] } };
 
 // SillyTavern UI themes as the server reports them. These are the themes SillyTavern ships with (values from its
 // default/content/themes); Dark Lite is a new install's. In the app the user's active theme comes from their server.

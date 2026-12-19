@@ -1,10 +1,10 @@
 // HTML builders for the SillyTavern-iOS mockup. Pure functions of the shared state.
 import { icon, portrait, face, groupFace, mono, appIcon, ICON_COUNT, sceneImage, scene, defaultScene } from './art.js';
 import {
-    CHARS, GROUPS, CHATS, PERSONAS, SERVERS, ACCOUNTS, PROFILES, PRESETS, QR_SETS, PINNED, COMMANDS, MACROS, ALL_TAGS,
+    CHARS, GROUPS, CHATS, PERSONAS, PERSONA_LINKS, SERVERS, ACCOUNTS, PROFILES, PRESETS, QR_SETS, PINNED, COMMANDS, MACROS, ALL_TAGS,
     AVATAR_STYLES, CHAT_STYLES, findQR, subject, subjectId, chatsOf, latestChat, memberChars,
 } from './data.js';
-import { state, form, multi, route, currentChat, persona, server, hero, stLook, stTheme, avatarStyle, chatStyle } from './state.js';
+import { state, form, multi, route, currentChat, persona, personaFor, linkedPersonas, server, hero, stLook, stTheme, avatarStyle, chatStyle } from './state.js';
 
 export const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const strip = (text) => text.replace(/\*/g, '').replace(/\s+/g, ' ').trim();
@@ -268,7 +268,42 @@ const seg = (key, label, options) => `<div class="row"><span>${label}</span><spa
 const link = (name, label, sub, attrs) => `<button class="row" ${attrs}>${icon(name)}<span class="grow">${label}${sub ? `<small>${sub}</small>` : ''}</span>${icon('chevR', 'chev')}</button>`;
 const stLink = (name, label, panel, sub = '') => link(name, label, sub, `data-act="st" data-panel="${panel}"`);
 
+// Why this persona speaks here, in the words of the rule that picked it.
+function personaReason(chat) {
+    const p = persona(); const { id, by } = personaFor(chat); const s = chat && subject(subjectId(chat));
+    if (chat && linkedPersonas(chat).length > 1 && by === 'subject' && linkedPersonas(chat).includes(p.id)) return `Connected to ${s.name}`;
+    if (id !== p.id) {
+        const back = PERSONAS.find((x) => x.id === id);
+        return back ? `Only for now. ${back.name} is back the next time this chat opens.` : 'Only for now, until another chat opens';
+    }
+    return { chat: 'Locked to this chat', subject: `Connected to ${s?.name}`, default: 'Your default persona' }[by] ?? 'Nothing is locked';
+}
+const personaRow = (p, { act = 'pick-persona', on = p.id === state.persona, sub = p.note, end = '' } = {}) => `<button class="row" role="menuitemradio" aria-checked="${on}" data-act="${act}" data-value="${p.id}">${icon('check', 'check')}${mono(p)}<span class="grow">${p.name}<small>${sub}</small></span>${end}</button>`;
+const lockRow = (kind, name, label, sub, on) => `<button class="row" role="switch" aria-checked="${on}" data-act="persona-lock" data-value="${kind}">${icon(name)}<span class="grow">${label}<small>${sub}</small></span><span class="switch"></span></button>`;
+
 const SHEETS = {
+    persona() {
+        const chat = currentChat(); const p = persona(); const s = chat && subject(subjectId(chat)); const linked = linkedPersonas(chat);
+        const back = state.sheet.arg ? backTo(state.sheet.arg) : '';
+        const badges = (x) => [chat && PERSONA_LINKS.chats[chat.id] === x.id && ['lock', 'Locked to this chat'], linked.includes(x.id) && [chat.group ? 'people' : 'person', `Connected to ${s.name}`], PERSONA_LINKS.fallback === x.id && ['star', 'Default']]
+            .filter(Boolean).map(([name, label]) => `<span class="badge" role="img" aria-label="${label}" title="${label}">${icon(name)}</span>`).join('');
+        return `${head('Persona', back)}<div class="scroll">
+          <div class="persona-now">${mono(p)}<div><b>${p.name}</b><small>${personaReason(chat)}</small></div></div>
+          <h3>Use ${p.name}</h3><div class="group">
+            ${chat ? lockRow('chat', 'lock', 'In this chat', chat.name, PERSONA_LINKS.chats[chat.id] === p.id) : ''}
+            ${chat ? lockRow('subject', chat.group ? 'people' : 'person', `With ${s.name}`, chat.group ? 'Every chat with this group' : 'Every chat with this character', linked.includes(p.id)) : ''}
+            ${lockRow('default', 'star', 'By default', 'Wherever nothing else is set', PERSONA_LINKS.fallback === p.id)}</div>
+          ${chat ? `<p class="fine">The chat’s persona comes first, then the ${chat.group ? 'group' : 'character'}’s, then your default.${linked.length > 1 ? ` ${s.name} has ${linked.length} personas, so a new chat asks which one.` : ''}</p>` : ''}
+          <h3>All personas</h3><div class="group">${PERSONAS.map((x) => personaRow(x, { end: `<span class="val">${badges(x)}</span>` })).join('')}</div>
+          <div class="group">${stLink('out', 'Manage personas in SillyTavern', 'Persona Management', 'Descriptions, pictures, lorebooks and backups')}</div></div>`;
+    },
+    'persona-ask'() {
+        const chat = currentChat(); const s = subject(subjectId(chat));
+        return `<div class="grab"></div><header><span></span><h2>Who are you here?</h2><button class="done" data-act="persona-none">None</button></header><div class="scroll">
+          <p class="fine lead">${s.name} has several personas connected. Pick one for this chat.</p>
+          <div class="group">${linkedPersonas(chat).map((id) => PERSONAS.find((p) => p.id === id)).map((p) => personaRow(p, { act: 'persona-answer', on: false })).join('')}</div>
+          <div class="group">${lockRow('ask', 'lock', 'Remember for this chat', 'Otherwise it asks again next time', state.personaRemember)}</div></div>`;
+    },
     chats() {
         const chat = currentChat(); const id = subjectId(chat); const s = subject(id);
         return `${head(s.name)}<div class="scroll">
@@ -276,7 +311,8 @@ const SHEETS = {
           <h3>Chats</h3><div class="group">${chatsOf(id).map((c) => `<button class="row" role="menuitemradio" aria-checked="${c.id === chat.id}" data-act="switch-chat" data-id="${c.id}">${icon('check', 'check')}<span class="grow">${c.name}<small>${c.branchOf ? 'Branch · ' : ''}${c.count} messages · ${c.when}</small></span></button>`).join('')}</div>
           <div class="group"><button class="row tinted" data-act="new-chat" data-id="${id}">${icon('plus')}<span class="grow">New chat</span></button>
             <button class="row" data-act="say" data-say="Rename this chat">${icon('pencil')}<span class="grow">Rename this chat</span></button>
-            ${link('portrait', GROUPS[id] ? 'Group profile' : 'Character profile', '', `data-act="open-profile" data-id="${id}" data-push="1"`)}</div></div>`;
+            ${link('portrait', GROUPS[id] ? 'Group profile' : 'Character profile', '', `data-act="open-profile" data-id="${id}" data-push="1"`)}</div>
+          <h3>You</h3><div class="group"><button class="row" data-act="sheet" data-sheet="persona" data-arg="chats">${mono(persona())}<span class="grow">${persona().name}<small>${personaReason(chat)}</small></span>${icon('chevR', 'chev')}</button></div></div>`;
     },
     ai() {
         return `${head('Model and sampler')}<div class="scroll">
@@ -310,8 +346,7 @@ const SHEETS = {
         if (page === 'server') return SHEETS.server();
         const srv = server();
         return `${head('Settings')}<div class="scroll">
-          <h3>Persona</h3><div class="group">${PERSONAS.map((p) => `<button class="row" role="menuitemradio" aria-checked="${p.id === state.persona}" data-act="pick-persona" data-value="${p.id}">${icon('check', 'check')}${mono(p)}<span class="grow">${p.name}<small>${p.note}</small></span></button>`).join('')}
-            ${stLink('out', 'Manage personas in SillyTavern', 'Persona Management')}</div>
+          <h3>Persona</h3><div class="group"><button class="row" data-act="sheet" data-sheet="persona" data-arg="settings">${mono(persona())}<span class="grow">${persona().name}<small>${personaReason(currentChat())}</small></span>${icon('chevR', 'chev')}</button></div>
           <h3>Appearance</h3><div class="group">
             ${seg('look', 'Look', [['st', 'SillyTavern theme'], ['system', 'iOS']])}
             ${stLook() ? `${stLink('palette', `Theme · ${stTheme().name}`, 'User Settings', 'Colours, background and fonts from your SillyTavern')}

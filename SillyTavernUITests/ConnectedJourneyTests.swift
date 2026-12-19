@@ -1,0 +1,327 @@
+import XCTest
+
+/// The app on a real SillyTavern: the server's chats, a conversation, a sent message and its streamed
+/// reply in SillyTavern's own transcript, then full SillyTavern and back to the same page.
+///
+/// The connected journey needs a disposable SillyTavern with the synthetic fixtures
+/// (testing/fixtures/serve-sillytavern.sh); scripts/ci-ios.sh passes its address as ST_SERVER_URL.
+/// Without one, only the connect screen is checked. Screenshots are kept in the result bundle.
+final class ConnectedJourneyTests: XCTestCase {
+    private var serverURL: String? {
+        ProcessInfo.processInfo.environment["ST_SERVER_URL"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    @MainActor
+    func testConnectScreenWithoutAServer() throws {
+        try XCTSkipIf(serverURL != nil, "A test SillyTavern is set; the connected journey covers launch.")
+        let app = XCUIApplication()
+        app.launch()
+
+        XCTAssertTrue(app.textFields["server-address"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["connect"].exists)
+        keepScreenshot(app, "Connect")
+    }
+
+    @MainActor
+    func testConnectedJourney() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        // Phone and iPad run against one server, so each talks to its own character.
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let character = pad ? "Juniper" : "Tomo"
+        let message = pad ? "Status report, please." : "are you still awake?"
+        let replyHints = pad ? ["Course corrected"] : ["bakery", "hear me out", "7pm", "funniest"]
+
+        // The home: the server's chats.
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Chats")
+        row.tap()
+
+        // The conversation: the native composer over SillyTavern's transcript.
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+        composer.tap()
+        composer.typeText(message)
+        app.buttons["send"].tap()
+
+        XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 30), "The sent message did not reach the transcript.")
+        XCTAssertTrue(webText(app, replyHints).waitForExistence(timeout: 60), "No reply streamed into the transcript.")
+        waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
+        keepScreenshot(app, "Conversation")
+
+        // Full SillyTavern shows the same page, then hands it back.
+        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        let original = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "This chat, original interface")).firstMatch
+        XCTAssertTrue(original.waitForExistence(timeout: 10))
+        original.tap()
+        let back = app.buttons["back-to-app"]
+        XCTAssertTrue(back.waitForExistence(timeout: 20))
+        XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 10), "Full SillyTavern does not show the same chat.")
+        keepScreenshot(app, "Full SillyTavern")
+
+        back.tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 20))
+        XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 10), "The transcript was lost on the way back.")
+        keepScreenshot(app, "Back in the app")
+    }
+
+    /// The app's own words on screen, so a failed run's log says which state it was stuck in.
+    @MainActor
+    private func visibleText(_ app: XCUIApplication) -> String {
+        // One snapshot: looking the texts up one by one fails the test when the screen changes meanwhile.
+        func texts(_ element: XCUIElementSnapshot) -> [String] {
+            (element.elementType == .staticText ? [element.label] : []) + element.children.flatMap { texts($0) }
+        }
+        guard let screen = try? app.snapshot() else { return "nothing readable" }
+        return texts(screen).prefix(20).map { String($0.prefix(60)) }.joined(separator: " | ")
+    }
+
+    /// A group chat: Who answers next picks a member, the dock shows the choice, and a sent message
+    /// gets a reply. Which member answered is SillyTavern's part, checked in its own tests.
+    @MainActor
+    func testGroupSpeakerChoice() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        let group = pad ? "Late Night Crew" : "The Ember Road Company"
+        let member = pad ? "Juniper" : "Sister Ilse"
+        let message = pad ? "Anyone still up?" : "What lies ahead on the road?"
+        let replyHints = pad ? ["Course corrected", "ran the numbers"] : ["toll wall", "Hmph", "bell"]
+
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", group)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The group chat did not appear.")
+        row.tap()
+
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        let chip = app.buttons["Who answers next: Auto"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 20))
+        chip.tap()
+        // The sheet's row, not a row in the iPad's chat list behind it.
+        let choice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", member, "Answers your messages")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 10))
+        keepScreenshot(app, "Who answers next")
+        choice.tap()
+
+        let firstName = member.split(separator: " ").first.map(String.init) ?? member
+        XCTAssertTrue(app.buttons["Who answers next: \(firstName)"].waitForExistence(timeout: 10), "The dock does not show the chosen member.")
+
+        composer.tap()
+        composer.typeText(message)
+        app.buttons["send"].tap()
+        XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 30), "The sent message did not reach the transcript.")
+        XCTAssertTrue(webText(app, replyHints).waitForExistence(timeout: 60), "No reply streamed into the transcript.")
+        waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)
+        XCTAssertTrue(app.buttons["Who answers next: \(firstName)"].exists, "The choice did not hold after sending.")
+        keepScreenshot(app, "Group conversation")
+    }
+
+    /// A character with expression sprites: the stage shows the sprite SillyTavern's Character Expressions
+    /// picked and names the expression. The fixture gives Mirelle three sprites and a fallback of joy.
+    @MainActor
+    func testExpressionSpriteOnStage() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mirelle Vance")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "Mirelle's chat did not appear.")
+        row.tap()
+
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        let stage = app.descendants(matching: .any).matching(identifier: "stage").firstMatch
+        if !stage.waitForExistence(timeout: 3) {
+            app.buttons["Show or hide the character stage"].tap()
+        }
+        XCTAssertTrue(stage.waitForExistence(timeout: 10), "The character stage did not open.")
+        waitUntil(stage, "label CONTAINS 'joy'", timeout: 30)
+        keepScreenshot(app, "Expression sprite")
+    }
+
+    /// SillyTavern's popups: the app draws a plain one and gives the answer back, and what a command writes into
+    /// SillyTavern's chat box is the app's draft. A popup with a picture stays the page's and is shown over the
+    /// chat list, where the page itself isn't on screen.
+    @MainActor
+    func testPopups() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear.")
+        row.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        composer.tap()
+        composer.typeText("/input rows=1 Where to? | /setinput {{pipe}}")
+        app.buttons["send"].tap()
+        let field = app.descendants(matching: .any).matching(identifier: "popup-field").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "The app did not draw the question. On screen: \(visibleText(app))")
+        XCTAssertTrue(app.staticTexts["Where to?"].exists)
+        field.tap()
+        field.typeText("The harbour")
+        keepScreenshot(app, "Popup")
+        app.buttons.matching(NSPredicate(format: "identifier == 'popup-button' AND label ==[c] 'OK'")).firstMatch.tap()
+        waitUntil(composer, "value == 'The harbour'", timeout: 20)
+        XCTAssertFalse(field.exists, "The answered question is still there.")
+
+        composer.tap()
+        composer.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40))
+        composer.typeText("/delay 4000 | /popup <img src=img/ai4.png>")
+        app.buttons["send"].tap()
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            app.buttons["Back to Chats"].tap()
+        }
+        let close = app.buttons["popup-close"]
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            // Beside the list the chat stays on screen, and the page shows its popup there.
+            let ok = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'OK'")).firstMatch
+            XCTAssertTrue(ok.waitForExistence(timeout: 20), "The page did not show its popup.")
+            keepScreenshot(app, "Popup of the page")
+        } else {
+            XCTAssertTrue(close.waitForExistence(timeout: 20), "The page's popup did not come to the chat list. On screen: \(visibleText(app))")
+            keepScreenshot(app, "Popup of the page")
+            close.tap()
+            waitUntil(close, "exists == false", timeout: 10)
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+        }
+    }
+
+    /// Buttons of SillyTavern's own extensions, which the app knows nothing about: a submenu, a panel of the page,
+    /// and the rows in a message's menu.
+    @MainActor
+    func testExtensionButtons() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear.")
+        row.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        @MainActor func action(_ label: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier == 'extension-action' AND label == %@", label)).firstMatch
+        }
+
+        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10), "No extension rows. On screen: \(visibleText(app))")
+        app.swipeUp()
+        keepScreenshot(app, "Extension rows")
+        action("Generate Image").tap()
+        XCTAssertTrue(action("Yourself").waitForExistence(timeout: 10), "No submenu. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Extension submenu")
+        app.buttons["Back"].firstMatch.tap()
+
+        XCTAssertTrue(action("Show Gallery").waitForExistence(timeout: 10))
+        action("Show Gallery").tap()
+        let bar = app.descendants(matching: .any).matching(identifier: "panel-bar").firstMatch
+        XCTAssertTrue(bar.waitForExistence(timeout: 20), "The Gallery did not open. On screen: \(visibleText(app))")
+        XCTAssertTrue(composer.waitForNonExistence(timeout: 5), "The composer is still there over the Gallery.")
+        keepScreenshot(app, "Extension panel")
+        bar.buttons["Done"].tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back.")
+
+        // A message's own text, not its date, and away from the bars, which lie over the page at its edges.
+        let height = app.frame.height
+        let message = app.webViews.staticTexts.allElementsBoundByIndex.first {
+            $0.label.count > 12 && $0.label.range(of: #"\d{4} \d"#, options: .regularExpression) == nil
+                && $0.frame.midY > height * 0.25 && $0.frame.midY < height * 0.7 && $0.isHittable
+        }
+        try XCTUnwrap(message, "No message on screen.").press(forDuration: 1)
+        XCTAssertTrue(action("Embed file or image").waitForExistence(timeout: 10), "No extension rows in the message menu. On screen: \(visibleText(app))")
+        XCTAssertFalse(action("Copy").exists, "A button the app has itself is there twice.")
+        keepScreenshot(app, "Message menu")
+    }
+
+    /// Personas: Kestrel has two connected, so SillyTavern asks which one, and the app puts the question.
+    /// The answer is remembered for the chat, and the persona page changes SillyTavern's locks.
+    @MainActor
+    func testPersonaQuestionAndLocks() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Kestrel")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "Kestrel's chat did not appear.")
+        row.tap()
+
+        let choice = app.buttons.matching(NSPredicate(format: "identifier == 'persona-choice' AND label CONTAINS 'Ser Halden'")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 30), "The app did not ask which persona to use. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Which persona")
+        choice.tap()
+
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        app.buttons["chat-title"].tap()
+        let you = app.buttons["persona"]
+        XCTAssertTrue(you.waitForExistence(timeout: 10))
+        you.tap()
+        let current = app.descendants(matching: .any).matching(identifier: "persona-current").firstMatch
+        XCTAssertTrue(current.waitForExistence(timeout: 10))
+        waitUntil(current, "label CONTAINS 'Ser Halden' AND label CONTAINS 'Locked to this chat'", timeout: 10)
+        keepScreenshot(app, "Persona")
+
+        // Without the chat's lock, the connection to Kestrel is the reason.
+        app.descendants(matching: .any).matching(identifier: "persona-lock-chat").firstMatch.tap()
+        waitUntil(current, "label CONTAINS 'Connected to Kestrel'", timeout: 10)
+        app.descendants(matching: .any).matching(identifier: "persona-lock-character").firstMatch.tap()
+        waitUntil(current, "label CONTAINS 'Only for now. Sam is back'", timeout: 10)
+        keepScreenshot(app, "Persona for now")
+    }
+
+    /// Text inside the SillyTavern page containing any of the given snippets.
+    @MainActor
+    private func webText(_ app: XCUIApplication, _ snippets: [String]) -> XCUIElement {
+        let any = NSCompoundPredicate(orPredicateWithSubpredicates: snippets.map {
+            NSPredicate(format: "label CONTAINS[c] %@", $0)
+        })
+        return app.webViews.descendants(matching: .staticText).matching(any).firstMatch
+    }
+
+    @MainActor
+    private func waitUntil(_ element: XCUIElement, _ condition: String, timeout: TimeInterval) {
+        let met = expectation(for: NSPredicate(format: condition), evaluatedWith: element)
+        wait(for: [met], timeout: timeout)
+    }
+
+    @MainActor
+    private func keepScreenshot(_ app: XCUIApplication, _ name: String) {
+        let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "\(device) · \(name)"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}

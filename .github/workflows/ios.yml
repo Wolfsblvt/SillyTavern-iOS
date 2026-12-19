@@ -1,37 +1,120 @@
 name: iOS build and test
-run-name: iOS build and test · ${{ github.ref_name }}
+run-name: iOS build and test · ${{ github.event.pull_request.head.ref || github.ref_name }}
 
-# Builds the app without signing and runs its tests on an iOS simulator.
-# Manual dispatch only: while this repository is private every macOS minute is billed to Wolf,
-# so each run is a deliberate, batched step (docs/DECISIONS.md D17). Signing and device delivery
-# belong to the Wolf Ops signing lane, not this workflow.
+# Tests the app on simulators against a disposable SillyTavern, and builds the unsigned device app
+# that the Wolf Ops first-party signing lane signs for Wolf's devices (docs/DECISIONS.md D17).
+# The repository is public, so these runs are free. This workflow holds no secrets and signs nothing.
 on:
   workflow_dispatch:
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md']
 
 permissions:
   contents: read
 
 concurrency:
   group: ios-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The iPhone Duo gives its inner display only to apps built with the iOS 27.1 SDK or later.
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
 
 jobs:
   test:
-    runs-on: macos-26
-    timeout-minutes: 25
+    name: test (${{ matrix.family }})
+    strategy:
+      # One runner each, so they run side by side and a failure on one keeps the other's result.
+      fail-fast: false
+      matrix:
+        family: [phone, pad]
+    runs-on: xcode-27
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Build and test on a simulator
-        run: ./scripts/ci-ios.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Start a disposable SillyTavern with the synthetic fixtures
+        run: ./testing/fixtures/serve-sillytavern.sh
+        env:
+          # A core pull request the app needs before it merges goes here as well: staging pull/<number>/head
+          # 6441 contains 6439.
+          ST_BRANCHES: staging pull/6433/head pull/6434/head pull/6441/head
+
+      - name: Test on the simulator
+        # Below the job's timeout, so a stuck run still keeps its log and results.
+        timeout-minutes: 65
+        run: ./scripts/ci-ios.sh ${{ matrix.family }}
+        env:
+          ST_SERVER_URL: http://127.0.0.1:8011
 
       - name: Keep the test results and screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ios-test-results
+          name: ios-test-results-${{ matrix.family }}
           path: artifacts/test/
           retention-days: 7
+          if-no-files-found: ignore
+
+  device:
+    # Only this repository's own builds go to the signer; a fork's run carries no weight there.
+    if: github.repository == 'Wolfsblvt/SillyTavern-iOS'
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Build the commit itself, not its merge with main, so the artifact belongs to one commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Build the unsigned device app
+        id: ipa
+        run: ./scripts/build-unsigned-ipa.sh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
+        with:
+          name: sillytavern-unsigned
+          path: artifacts/ipa/SillyTavern-unsigned.ipa
+          retention-days: 7
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Summarize the build
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          IPA_SHA256: ${{ steps.ipa.outputs.sha256 }}
+          VERSION: ${{ steps.ipa.outputs.version }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: |
+          {
+            echo "### Unsigned device build"
+            echo
+            echo "| | |"
+            echo "| --- | --- |"
+            echo "| Run | \`$GITHUB_RUN_ID\` |"
+            echo "| Version and build | \`$VERSION\` (\`$GITHUB_RUN_NUMBER\`) |"
+            echo "| Commit | \`$COMMIT\` |"
+            echo "| \`SillyTavern-unsigned.ipa\` SHA-256 | \`$IPA_SHA256\` |"
+            echo "| Artifact \`sillytavern-unsigned\` | id \`$ARTIFACT_ID\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: failure()
+        with:
+          name: device-build-log
+          path: artifacts/ipa/build.log
+          retention-days: 3
           if-no-files-found: ignore

@@ -18,9 +18,26 @@ Deliver a real, installable iPhone/iPad companion that connects to an existing s
 
 - Mobile notifications: coordinate bounded upstream ST changes with the core repository's conventions and backwards compatibility; design app registration, event semantics, notification preferences, privacy, routing to chats and APNs sender/auth separately. Ordinary local chat remains useful while upstream work proceeds.
 - Native conveniences: share sheet card import, attachments/media, voice and playback as the real ST flows allow, read-only cached material if it earns its privacy and recovery burden, more customization and selected native controls. The full view supplies everything not yet native.
+- [Extension support](extension-support.md): extensions show their buttons and panels in the app without an app update. The SillyTavern parts are open as [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433) (popup events) and [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434) (actions API). The app draws plain popups itself, shows extensions' buttons in its menus, and gives their panels a view of their own. Still open: the question which interface an extension runs in, a guide for authors, and tests with widely used extensions.
 - Optional StoreKit supporter tiers, cosmetic alternative icons and curated styles; all baseline capabilities, system-native appearance and ordinary accessibility/customization remain free. See Vision and Decisions for the funding boundary. No pricing, store products or purchase effects yet.
-- Publish source after the initial baseline/scaffolding is ready and the exact private tree is ready for public disclosure; qualify license, naming, credentials, fixtures, onboarding and the free build path. Source publication does not imply an App Store release.
+- Source publication is done (public since 2026-12-17, [D05](DECISIONS.md)); it does not imply an App Store release.
 
 ## Current standing
 
-The repository holds documentation and the ratified app design: Wolf ratified the interactive [design mockup](design/README.md) on 2026-12-17, so implementation and scaffolding can start from it. No app code exists. Swift package/project structure, build commands, test routes, supported OS floor, minimum ST version, official bundle ID, signing route, branding, final license and push infrastructure are not yet established. Local implementation should select the newest useful supported platform APIs and justify any compatibility floor against actual devices/users, rather than inventing one in prose. No upstream change, store submission, notification service or publication has happened.
+Wolf ratified the interactive [design mockup](design/README.md) on 2026-12-17. The first native tranche, steps 1 to 4 above, is implemented as a SwiftUI app with its Xcode project, unit tests and a macOS build route ([Development](DEVELOPMENT.md)). Its page adapter is exercised live against a test SillyTavern. Simulator evidence comes from the macOS runner. It targets iOS 18 and later ([D18](DECISIONS.md)).
+
+The composer attaches photos and files, and group chats choose who answers next. Both go through SillyTavern's own send path. A character with expression sprites stands on the stage with the sprite SillyTavern's Character Expressions picks, and the plate names the expression. Search finds messages in every chat. The app shows and changes SillyTavern's persona locks, and asks when several personas are connected ([D19](DECISIONS.md)).
+
+Eight small core changes the app needs went to SillyTavern as separate pull requests, and all are merged into `staging` since 2026-12-18 ([list](DEVELOPMENT.md#minimum-sillytavern)). The app's minimum SillyTavern version is the first release that contains all eight. The licence is AGPL-3.0 ([D15](DECISIONS.md)), and the source has been public since 2026-12-17 ([D05](DECISIONS.md)). The bundle identifier is provisional.
+
+Still open:
+
+- Step 5: reconnect and process recovery are built ([Architecture](ARCHITECTURE.md)) and their page side was exercised live against a test SillyTavern, including a server restart under an open chat. Still open: simulator evidence for them, long histories on simulators, and extension-rich fixtures.
+- **Replies while the app is in the background.** Wolf made this a focus on 2026-12-18. Before, SillyTavern's server stopped the model when the page's connection closed: cut mid-reply in desktop WebKit and Chromium, the model stopped at once, and the part already written stayed in the page unsaved. Now the server can finish a reply and hand over the rest later ([SillyTavern#6439](https://github.com/SillyTavern/SillyTavern/pull/6439), open; off by default in browsers), and the app turns that on for its page ([Architecture](ARCHITECTURE.md#trust-and-lifecycle)). A reply that finished after iOS ended the page is there when the chat opens again ([#6441](https://github.com/SillyTavern/SillyTavern/pull/6441), open). Both were checked with the real page in WebKit and Chromium, through a cut connection and with a page that vanishes mid-reply; not yet on a device. Next: notifications ("the reply is ready") on top.
+- Physical devices, signing and TestFlight, through the Wolf Ops first-party lane, which has admitted the app.
+- Generating images from the composer.
+- Notifications.
+- Supporter cosmetics.
+- Branding.
+
+No store submission or notification service has happened.

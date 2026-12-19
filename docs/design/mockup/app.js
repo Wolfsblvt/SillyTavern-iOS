@@ -1,7 +1,7 @@
 // SillyTavern-iOS app design reference, ratified by Wolf on 2026-12-17. Synthetic content. See docs/design/README.md.
 // A web prototype of a native iOS app: state, navigation, simulated generation and gestures.
-import { DEVICES, CHARS, GROUPS, CHATS, EARLIER, NEW_SWIPES, REPLIES, SUMMARY, PRESETS, ST_THEMES, AVATAR_STYLES, CHAT_STYLES, chatById, subjectId, latestChat } from './data.js';
-import { state, form, multi, route, currentChat, theme, hero, listShown, stLook, stTheme, avatarStyle, chatStyle } from './state.js';
+import { DEVICES, CHARS, GROUPS, CHATS, EARLIER, NEW_SWIPES, REPLIES, SUMMARY, PRESETS, PERSONA_LINKS, ST_THEMES, AVATAR_STYLES, CHAT_STYLES, chatById, subjectId, latestChat } from './data.js';
+import { state, form, multi, route, currentChat, personaFor, linkedPersonas, theme, hero, listShown, stLook, stTheme, avatarStyle, chatStyle } from './state.js';
 import * as V from './views.js';
 import { icon, setAvatarShape } from './art.js';
 
@@ -24,7 +24,7 @@ function buildLab() {
       <div class="ctl"><span>iOS text size</span>${seg('ts', { m: 'Default', l: 'Large', xl: 'Accessibility' }, state.ts)}</div>
       <div class="ctl"><span>Server</span>${seg('net', { online: 'Online', reconnecting: 'Reconnecting', offline: 'Offline' }, state.net)}</div>
       <div class="ctl"><span>Supporter</span>${seg('supporter', { false: 'Off', true: 'On' }, state.supporter)}</div>
-      <div class="ctl"><span>Go to</span>${go('home', 'Chats')}${go('library', 'Library')}${go('profile', 'Profile')}${go('chat', 'Conversation')}${go('newchat', 'New chat')}${go('group', 'Group')}${go('settings', 'Settings')}${go('st', 'Full SillyTavern')}${go('connect', 'Connection setup')}</div>
+      <div class="ctl"><span>Go to</span>${go('home', 'Chats')}${go('library', 'Library')}${go('profile', 'Profile')}${go('chat', 'Conversation')}${go('newchat', 'New chat')}${go('group', 'Group')}${go('persona', 'Persona')}${go('persona-ask', 'Several personas')}${go('settings', 'Settings')}${go('st', 'Full SillyTavern')}${go('connect', 'Connection setup')}</div>
       <div class="ctl"><span>Try</span>${act('keyboard', 'Keyboard', state.keyboard)}${act('notify-done', 'Notification: reply')}${act('notify-failed', 'Notification: failed')}${act('fail-next', 'Fail the next reply', state.failNext)}</div>
       <div class="ctl"><span>Setup result</span>${seg('outcome', { ok: 'Connects', unreachable: 'Unreachable', refused: 'Refused' }, state.connect.outcome)}</div>
       <div class="ctl"><span>SillyTavern theme</span>${seg('stTheme', Object.fromEntries(Object.entries(ST_THEMES).map(([k, v]) => [k, v.name])), state.stTheme)}</div>
@@ -174,7 +174,9 @@ function openChat(id, { push = false, focus = null } = {}) {
     Object.assign(state, { keyboard: false, follow: true, search: null, collapsed: false, speaker: 'auto', focus, chatLoading: !chat.loaded });
     if (!multi()) state.showStage = false;
     closeOverlay(true);
+    const pick = personaFor(chat); if (pick.id) state.persona = pick.id;
     render(r?.name === 'chat' ? 'swap' : 'push');
+    if (!pick.id && linkedPersonas(chat).length) openSheet('persona-ask');
     if (!chat.loaded) setTimeout(() => { chat.loaded = true; if (currentChat() === chat) { state.chatLoading = false; renderTranscript(); pin(); focusMsg(); } }, 420);
 }
 function openProfile(id, push = false) {
@@ -213,6 +215,8 @@ function go(target) {
     if (target === 'chat') openChat('climb');
     if (target === 'newchat') newChat('marrow');
     if (target === 'group') openChat('hill');
+    if (target === 'persona') { openChat('climb'); openSheet('persona', 'chats'); }
+    if (target === 'persona-ask') { delete PERSONA_LINKS.chats.hill; openChat('hill'); }
     if (target === 'settings') openSheet('settings');
     if (target === 'st') enterST('');
     if (target === 'connect') enterConnect();
@@ -504,6 +508,22 @@ const ACTIONS = {
     pick: (el) => { state[el.dataset.key] = el.dataset.key === 'profile' ? Number(el.dataset.value) : el.dataset.value; refreshSheet(); renderStage(); },
     'cycle-preset': () => { state.preset = (state.preset + 1) % PRESETS.length; refreshSheet(); renderStage(); },
     'pick-persona': (el) => { state.persona = el.dataset.value; applySettings(); },
+    'persona-lock': (el) => {
+        const kind = el.dataset.value; const chat = currentChat(); const id = state.persona;
+        if (kind === 'ask') state.personaRemember = !state.personaRemember;
+        if (kind === 'default') PERSONA_LINKS.fallback = PERSONA_LINKS.fallback === id ? null : id;
+        if (kind === 'chat') PERSONA_LINKS.chats[chat.id] = PERSONA_LINKS.chats[chat.id] === id ? null : id;
+        if (kind === 'subject') {
+            const linked = linkedPersonas(chat);
+            PERSONA_LINKS.subjects[subjectId(chat)] = linked.includes(id) ? linked.filter((x) => x !== id) : [...linked, id];
+        }
+        applySettings();
+    },
+    'persona-answer': (el) => {
+        state.persona = el.dataset.value; if (state.personaRemember) PERSONA_LINKS.chats[currentChat().id] = state.persona;
+        closeOverlay(); render();
+    },
+    'persona-none': () => { state.persona = PERSONA_LINKS.fallback ?? state.persona; closeOverlay(); render(); },
     'pick-server': (el) => { state.server = el.dataset.value; refreshSheet(); toast('Switching server reloads your chats from there'); },
     'pick-icon': (el) => { const i = Number(el.dataset.value); if (i && !state.supporter) { toast('That icon is a supporter extra'); return; } state.settings.icon = i; refreshSheet(); },
     'pick-speaker': (el) => { state.speaker = el.dataset.value; closeOverlay(); renderDock(); },

@@ -1,6 +1,6 @@
 # SillyTavern for iOS
 
-![Status: design ratified, no app yet](https://img.shields.io/badge/status-design%20ratified%2C%20no%20app%20yet-blue)
+![Status: first tranche in development](https://img.shields.io/badge/status-first%20tranche%20in%20development-blue)
 ![Platform: iOS and iPadOS](https://img.shields.io/badge/platform-iOS%20%26%20iPadOS-lightgrey)
 
 A native SwiftUI companion for the SillyTavern you already use.
@@ -9,16 +9,18 @@ Open your existing characters and chats from an interface that feels like a mess
 
 ## Where to begin
 
-This private repository holds the product documentation and the ratified app design. There is no installable app yet. Source is intended to become public after the initial baseline is ready; full functional use and independently built versions are intended to be free. Optional supporter cosmetics may be offered in the official distribution.
+This repository holds the app's first tranche, its documentation and the ratified design. It builds and is tested on iOS simulators through GitHub's macOS runners; there is no public installable build yet. Full functional use and independently built versions are intended to be free. Optional supporter cosmetics may be offered in the official distribution.
 
 - [Product vision](docs/VISION.md) — why this companion exists.
 - [Current direction](docs/DIRECTION.md) — the first useful app and subsequent capabilities.
 - [Design](docs/design/README.md) — the ratified app design and its interactive mockup.
 - [Architecture](docs/ARCHITECTURE.md) — native shell, real WebKit runtime, shared chat data, and notifications.
-- [Development](docs/DEVELOPMENT.md) — current development and build standing.
+- [Development](docs/DEVELOPMENT.md) — build, test and run against a test SillyTavern.
 
 You will need an existing SillyTavern instance for the app's intended use. [SillyTavern](https://github.com/SillyTavern/SillyTavern) remains a separate free and open-source project. This companion does not contain its server or replace its frontend engine.
 
 ## License and availability
 
-SillyTavern for iOS is licensed under the [GNU Affero General Public License v3.0](LICENSE), the same licence as SillyTavern. The repository stays private until the first buildable baseline is ready, and then becomes public with a free build path. The project's intended association and naming are subject to truthful release metadata.
+SillyTavern for iOS is licensed under the [GNU Affero General Public License v3.0](LICENSE), the same licence as SillyTavern. The project's intended association and naming are subject to truthful release metadata.
+
+An open-source project from Wolfsblvt Works.
