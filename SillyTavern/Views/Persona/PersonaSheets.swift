@@ -78,7 +78,7 @@ struct PersonaPage: View {
     private func orderNote(_ subject: STSubject) -> String {
         let order = "Priority: chat, \(subject.isGroup ? "group" : "character"), default."
         let connected = runtime.personas.list.filter(\.withSubject).count
-        return connected > 1 && runtime.personas.asks ? "\(order) New chats ask which of the \(connected) connected personas to use." : order
+        return connected > 1 && runtime.personas.asks ? "\(order) New chats open a selection of the \(connected) connected personas." : order
     }
 
     private func badges(of persona: STPersona) -> [PersonaRow.Badge] {
@@ -195,7 +195,7 @@ extension STRuntime {
         case .byDefault: return "Default persona"
         case .unlocked: return "Selected"
         case .temporary(let next):
-            guard let next else { return "Temporary. Asks again when the chat is reopened." }
+            guard let next else { return "Temporary, until the chat is reopened." }
             return "Temporary. Switches back to \(next) when the chat is reopened."
         }
     }
