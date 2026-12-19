@@ -33,9 +33,10 @@
     };
     const bool = (value) => value === true || value === 'true';
     const stripHtml = (html) => {
-        const div = document.createElement('div');
-        div.innerHTML = String(html ?? '');
-        return (div.textContent ?? '').replace(/\s+/g, ' ').trim();
+        // What is in a template stays inert. In an element of the page, the handlers in a message would run.
+        const template = document.createElement('template');
+        template.innerHTML = String(html ?? '');
+        return (template.content.textContent ?? '').replace(/\s+/g, ' ').trim();
     };
     const quote = (text) => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
     const slash = async (command) => {
@@ -1733,6 +1734,9 @@
             if (!dryRun && type !== 'quiet') failure = null;
         });
         c.eventSource.on(types.GENERATION_STOPPED, () => { stops++; });
+        // A reply grows without a scroll, so what was the end of the chat no longer is.
+        let noting = null;
+        c.eventSource.on(types.STREAM_TOKEN_RECEIVED, () => { noting ??= setTimeout(() => { noting = null; notePlace(); }, 100); });
         if (types.GENERATION_FAILED) {
             c.eventSource.on(types.GROUP_MEMBER_DRAFTED, (index) => { draftedMember = ctx().characters[index]?.avatar ?? null; });
             c.eventSource.on(types.GENERATION_FAILED, (event) => { onGenerationFailed(event); pushChat(); });
