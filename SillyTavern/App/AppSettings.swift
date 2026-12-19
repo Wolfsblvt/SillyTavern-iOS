@@ -48,10 +48,12 @@ final class AppSettings {
     }
 
     /// What the page needs to know to present the transcript the way these settings ask.
-    func pageOptions(dark: Bool) -> [String: Any] {
+    /// `textSize` is the size of message text after iOS scaled it to the user's setting.
+    func pageOptions(dark: Bool, textSize: CGFloat) -> [String: Any] {
         [
             "look": look.rawValue,
             "dark": dark,
+            "textSize": Double(textSize),
             "avatars": avatarsOnEveryMessage,
             "quotes": colourQuotes,
             "dragSwipe": dragToSwipe,

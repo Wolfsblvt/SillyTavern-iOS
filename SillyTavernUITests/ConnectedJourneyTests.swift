@@ -71,6 +71,27 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Back in the app")
     }
 
+    /// Accessibility text sizes reach SillyTavern's transcript too, not only the app's own screens.
+    @MainActor
+    func testLargeText() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the large text check.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server, "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        app.launch()
+
+        let character = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mirelle Vance'")).firstMatch
+        XCTAssertTrue(character.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Large text, chats")
+        character.tap()
+
+        // One short word is one line, so its height tells the size of the text.
+        let speaker = app.webViews.staticTexts["User"].firstMatch
+        XCTAssertTrue(speaker.waitForExistence(timeout: 60), "The transcript did not appear. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Large text, conversation")
+        XCTAssertGreaterThan(speaker.frame.height, 30, "The transcript doesn't follow the text size.")
+    }
+
     /// A release without the core changes the app needs: the app says so, and full SillyTavern works in it.
     @MainActor
     func testServerTooOldForTheApp() throws {
