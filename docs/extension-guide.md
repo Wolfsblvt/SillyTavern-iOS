@@ -72,6 +72,7 @@ Anything else stays your own popup, shown over the chat. That includes links, im
 - Avoid fixed widths. An iPhone is about 400 points wide.
 - Make everything to tap at least 44 points high and wide.
 - Don't hide anything behind hovering, such as an explanation in a tooltip.
+- Give a button that is only an icon an `aria-label`. VoiceOver reads the icon's character otherwise, even if there is a `title`.
 
 The caller gets the same result in both cases.
 

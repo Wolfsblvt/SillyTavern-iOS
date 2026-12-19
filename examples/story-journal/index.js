@@ -44,6 +44,8 @@ async function openJournal() {
             const remove = document.createElement('button');
             remove.className = 'menu_button fa-solid fa-trash-can';
             remove.title = 'Remove note';
+            // The icon is text to a screen reader, and comes before the title.
+            remove.ariaLabel = 'Remove note';
             remove.addEventListener('click', async () => {
                 await saveNotes(notes().filter((_, i) => i !== index));
                 render();
