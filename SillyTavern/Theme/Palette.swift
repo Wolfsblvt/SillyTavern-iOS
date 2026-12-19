@@ -58,7 +58,7 @@ struct Palette: Equatable {
     // MARK: Type
 
     enum TextStyle {
-        case title, section, body, message, speaker, meta, command
+        case title, section, body, message, speaker, note, meta, command
 
         var size: CGFloat {
             switch self {
@@ -67,6 +67,7 @@ struct Palette: Equatable {
             case .body: 16
             case .message: 16
             case .speaker: 15
+            case .note: 14
             case .meta: 12
             case .command: 15
             }
@@ -77,7 +78,7 @@ struct Palette: Equatable {
             case .title: .title2
             case .section: .headline
             case .body, .message: .body
-            case .speaker: .subheadline
+            case .speaker, .note: .subheadline
             case .meta: .caption
             case .command: .callout
             }
@@ -86,7 +87,7 @@ struct Palette: Equatable {
         var semibold: Bool {
             switch self {
             case .title, .section, .speaker, .command: true
-            case .body, .message, .meta: false
+            case .body, .message, .note, .meta: false
             }
         }
     }
@@ -105,6 +106,7 @@ struct Palette: Equatable {
         case .section: return .headline
         case .body, .message: return .body
         case .speaker: return .subheadline.weight(.semibold)
+        case .note: return .subheadline
         case .meta: return .caption
         case .command: return .callout
         }

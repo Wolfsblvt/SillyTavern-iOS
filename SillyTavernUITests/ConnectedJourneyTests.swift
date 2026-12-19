@@ -294,6 +294,27 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Extension window")
         bar.buttons["Done"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back from the window.")
+
+        // What an extension keeps in view: one line below the header, which unfolds to all, and a tap there uses it.
+        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10))
+        app.swipeUp()
+        action("Test tools").tap()
+        XCTAssertTrue(action("Keep in view").waitForExistence(timeout: 10))
+        action("Keep in view").tap()
+        let folded = app.buttons["Test task: Fill the lamp, and 1 more"]
+        XCTAssertTrue(folded.waitForExistence(timeout: 10), "No line below the header. On screen: \(visibleText(app))")
+        waitUntil(folded, "isHittable == true", timeout: 10)
+        keepScreenshot(app, "Status line")
+        folded.tap()
+        let task = app.buttons["Test task: Fill the lamp"]
+        XCTAssertTrue(task.waitForExistence(timeout: 10), "The lines did not unfold. On screen: \(visibleText(app))")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Test clock: Day 3, storm from the north-west'")).firstMatch.exists, "The second line is missing.")
+        keepScreenshot(app, "Status lines unfolded")
+        task.tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 20), "The line did not open its window. On screen: \(visibleText(app))")
+        bar.buttons["Done"].tap()
+        XCTAssertTrue(folded.waitForExistence(timeout: 10), "The line did not come back with the chat.")
     }
 
     /// Personas: Kestrel has two connected, so SillyTavern asks which one, and the app puts the question.

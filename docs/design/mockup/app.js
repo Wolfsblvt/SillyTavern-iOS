@@ -159,7 +159,7 @@ function renderStage() {
     $('.nav .ava', app).innerHTML = V.avatarOf(subjectId(chat), chat.expr);
     $('.pane.chat', app).dataset.art = V.stageChar(chat).sprites ? 'sprite' : 'card';
 }
-const renderUnder = () => { const el = $('.under', app); if (el) el.innerHTML = V.searchbarHTML() + V.netbar(); };
+const renderUnder = () => { const el = $('.under', app); if (el) el.innerHTML = V.searchbarHTML() + V.netbar() + V.linesHTML(currentChat()); };
 
 // ---------- Navigation ----------
 function openChat(id, { push = false, focus = null } = {}) {
@@ -491,6 +491,7 @@ const ACTIONS = {
     side: (el) => { state.showStage = el.dataset.value === 'stage'; state.showList = el.dataset.value === 'list'; render(); settlePin(); },
     'toggle-list': () => { state.showList = !state.showList; render(); settlePin(); },
     'toggle-stage': () => { state.showStage = !state.showStage; render(); settlePin(); },
+    lines: () => { state.linesOpen = !state.linesOpen; renderUnder(); $('.lines button', app)?.focus(); },
     latest: () => { state.follow = true; $('.transcript', app).scrollTo({ top: 1e6, behavior: reduced() ? 'auto' : 'smooth' }); },
     'sw-prev': () => moveSwipe(-1), 'sw-next': () => moveSwipe(1), 'sw-new': newSwipe,
     qr: (el) => runQR(el.dataset.id),

@@ -33,6 +33,9 @@ struct ConversationView: View {
         return settings.stage == .always && !composerFocused
     }
 
+    /// Extensions change their lines when SillyTavern opens a chat, so they wait for it.
+    private var showsStatusLines: Bool { isOpen && !runtime.statusLines.isEmpty }
+
     var body: some View {
         HStack(spacing: 0) {
             if navigator.wide && showStage {
@@ -110,8 +113,13 @@ struct ConversationView: View {
                             .frame(height: 240)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
+                    if showsStatusLines {
+                        StatusLines(typing: composerFocused)
+                            .transition(.opacity)
+                    }
                 }
             }
+            .animation(.snappy(duration: 0.28), value: showsStatusLines)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottom = $0 }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {

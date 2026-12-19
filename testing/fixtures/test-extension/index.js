@@ -1,7 +1,7 @@
 // A test extension that puts its interface on the page by hand, as many extensions do: a row of buttons below the
 // chat input, a bar above the chat, and a menu and a window straight in the body. None of it uses SillyTavern's classes
-// for menus and panels.
-const { eventSource, eventTypes } = SillyTavern.getContext();
+// for menus and panels. "Keep in view" adds two status lines, through SillyTavern.
+const { eventSource, eventTypes, statusLines } = SillyTavern.getContext();
 
 const add = (parent, html) => {
     parent.insertAdjacentHTML('beforeend', html);
@@ -21,6 +21,7 @@ const menu = add(document.body, `
     <div id="test_menu" style="display: none; position: absolute; bottom: 60px; left: 8px;">
         <div id="test_open" class="interactable">Open window</div>
         <hr>
+        <div id="test_status" class="interactable">Keep in view</div>
         <div class="interactable">Do nothing</div>
     </div>`);
 const panel = add(document.body, `
@@ -34,5 +35,9 @@ const panel = add(document.body, `
 const show = (element, shown) => { element.style.display = shown ? 'block' : 'none'; };
 document.addEventListener('click', ({ target }) => show(menu, target.id === 'test_tools'));
 menu.querySelector('#test_open').addEventListener('click', () => show(panel, true));
+menu.querySelector('#test_status').addEventListener('click', () => {
+    statusLines?.set('test:task', { label: 'Test task', text: 'Fill the lamp', icon: 'fa-list-check', run: () => show(panel, true) });
+    statusLines?.set('test:clock', { label: 'Test clock', text: 'Day 3, storm from the north-west', icon: 'fa-clock' });
+});
 panel.querySelector('.test-close').addEventListener('click', () => show(panel, false));
 eventSource.on(eventTypes.GENERATION_ENDED, () => { panel.querySelector('p').textContent = 'A reply has ended.'; });

@@ -8,7 +8,7 @@ export const state = {
     ts: ['m', 'l', 'xl'].includes(hash.ts) ? hash.ts : 'm', // the device's text size
     go: hash.go ?? null,
     net: 'online', mode: 'app', tab: 'chats', stack: [],
-    showStage: false, showList: true, collapsed: false,
+    showStage: false, showList: true, linesOpen: hash.lines === 'open', collapsed: false,
     keyboard: false, generating: false, follow: true, loading: false, chatLoading: false,
     persona: 'sam', personaRemember: true, server: 'home', profile: 0, reasoning: 'Medium', temp: 0.9, preset: 0, speaker: 'auto',
     query: '', libQuery: '', libTag: '', search: null, failNext: false, sheet: null, supporter: false,

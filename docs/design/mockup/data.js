@@ -153,8 +153,14 @@ export const EARLIER = [
     { id: 'e4', role: 'ai', time: '21:24', extra: 'image', text: '*The door at the foot of the tower is unlocked. Inside it smells of oil and wet wool and something baking. A voice calls down from very far up.*\n\n“If you’re selling something, I admire the effort!”' },
 ];
 
+// What extensions keep in view in a chat. `say` stands for what the extension does on a tap.
+const LINES = [
+    { icon: 'target', from: 'Objective', text: 'Reach the lamp room before the tide turns', say: 'Objective opens its tasks' },
+    { icon: 'clock', from: 'Scene Clock', text: 'Day 3, 21:36 · storm from the north-west' },
+];
+
 export const CHATS = [
-    { id: 'climb', char: 'mirelle', name: 'The first climb', count: 141, when: '21:36', expr: 'neutral', earlier: 136, messages: climb() },
+    { id: 'climb', char: 'mirelle', name: 'The first climb', count: 141, when: '21:36', expr: 'neutral', earlier: 136, messages: climb(), lines: LINES },
     {
         id: 'climb-b', char: 'mirelle', name: 'The first climb · branch', branchOf: 'climb', count: 5, when: '21:02', expr: 'worry', messages: [
             ...climb().slice(0, 4),

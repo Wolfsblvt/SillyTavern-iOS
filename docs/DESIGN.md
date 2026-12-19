@@ -193,6 +193,7 @@ The palette is borrowed, not owned: every functional colour is a SillyTavern the
 - **Section** (600, 17px): section headings, sheet titles and row titles.
 - **Message** (400, 16px, line height 1.5): all transcript text, within a 680px measure.
 - **Speaker** (600, 15px): speaker names where shown (groups, and Document style off).
+- **Note** (400, 14px): status lines.
 - **Meta** (400, 12px): timestamps, message numbers, generation time and the chat name under the header title.
 
 All sizes follow the iOS Dynamic Type setting, including the accessibility sizes. The mockup samples Default, Large and Accessibility.
@@ -244,6 +245,9 @@ A blurred tint bar with a back button, the character's avatar, and the character
 - Group chats show avatar and name only where the speaker changes.
 - Message details (timestamp, message number, generation time) appear when the theme enables them.
 - Rich content renders as SillyTavern renders it: HTML panels, tables, code blocks, `<details>`, images and reasoning blocks, inside tint boxes.
+
+### Status lines
+A 44pt bar directly below the header, in the same tint and with its border line: the extension's icon, the text on one line, and an arrow. Unfolded, every line has its extension's name above the text, and more than about five scroll.
 
 ### Swipe bar
 A 44pt tint panel docked above the composer with previous, counter (`1/3`), next and **New**. New is in the quote colour, and it is the only way to get another reply: there is no Regenerate and no Continue.

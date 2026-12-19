@@ -24,7 +24,7 @@ The app runs the real SillyTavern page, so extensions load and run as they do in
 | Buttons on a message (the "…" menu) | Rows in the native message menu (needs [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)) |
 | Movable panels | Fill the area below a title bar of the app, however they were opened |
 | A bar above the chat, such as Top Info Bar's | **Hidden** |
-| A short text it wants to keep in view | Not shown yet, see [Status lines](#status-lines) |
+| A short text it wants to keep in view | On a line below the header, see [Status lines](#status-lines) (needs [#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)) |
 | Drawers in the top bar, settings | In full SillyTavern. A button that opens a drawer takes the user there |
 
 Full SillyTavern always has everything.
@@ -102,9 +102,9 @@ It works for everything in SillyTavern's layer for movable panels, including its
 
 ### Status lines
 
-Some extensions have one thing worth seeing all the time, such as Objective's current task. An extension gives SillyTavern a short text with a label, and optionally an icon and something to do on a tap. SillyTavern shows it above its chat input, so every user gains from it, and the app lists the same lines ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456), open).
+Some extensions have one thing worth seeing all the time, such as Objective's current task. An extension gives SillyTavern a short text with a label, and optionally an icon and something to do on a tap. SillyTavern shows it above its chat input, so every user gains from it, and the app shows the same lines below its header ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456), open). A tap can lead to everything a button can. Lines appear once SillyTavern has opened the chat.
 
-Where the app shows them changes the ratified chat screen, so Wolf picks the place from rendered alternatives first. There are no progress bars, badges or priorities until a real extension needs one. Objective would be the first to use it.
+Wolf chose the place from three rendered alternatives ([D21](DECISIONS.md#d21--status-lines-sit-below-the-header-2026-12-19)). There are no progress bars, badges or priorities until a real extension needs one. Objective would be the first to use it.
 
 ### Extensions that want to adapt
 
@@ -122,7 +122,9 @@ On 2026-12-18, in Chromium and WebKit on a desktop, with SillyTavern's built-in 
 - SillyTavern also marks the containers around wand entries as buttons, so only the innermost entries count. Otherwise "Translate Chat" and "Translate Input" become one dead row.
 - WebKit reports outdated styles for elements inside `display: none`, so the page keeps its layer of panels laid out but invisible.
 
-Later that day, with five widely used extensions in their current versions, in Chromium and partly in WebKit (marked):
+On 2026-12-19, status lines in Chromium and WebKit with the test extension: both lines arrive with their icons, quick changes end with the newest text, a tap opens a window in the panel view or a submenu, and a line that is gone is refused.
+
+On 2026-12-18 as well, with five widely used extensions in their current versions, in Chromium and partly in WebKit (marked):
 
 | Extension | Result |
 | --- | --- |
@@ -155,7 +157,7 @@ A new *kind* of native place, such as a widget, still needs an app update.
 1. **Popups:** the events are merged with [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433). The app draws the plain ones and brings the others to the front.
 2. **Actions in core:** merged with [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434). Moving SillyTavern's built-in extensions over is optional, because the list has their buttons already.
 3. **Extension rows in the app's menus,** with submenus and the panel view: built.
-4. **Status lines:** the SillyTavern part is open ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)). Then the app's display, and Objective as the first user.
+4. **Status lines:** the app's side is built, the SillyTavern part is open ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)). Then Objective as the first user.
 5. **A page for extension authors.**
 6. **Test widely used extensions** and publish what works. The first five are above.
 

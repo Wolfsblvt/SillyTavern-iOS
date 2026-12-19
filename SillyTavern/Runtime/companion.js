@@ -1207,10 +1207,29 @@
         }
     }
 
-    /** Clicks a button and says what that opened. More buttons come back as rows for a submenu. */
-    async function runAction({ key }) {
-        const action = listedActions.get(key);
-        if (!action?.element.isConnected) throw new Error('That button is gone. Open the menu again.');
+    // Status lines are short texts extensions keep in view (getContext().statusLines, #6456). SillyTavern shows them
+    // above its own chat input, which the companion view hides, and the app shows them below its header.
+
+    const statusLineElement = (id) => document.querySelector(`#status_lines [data-status-line-id="${CSS.escape(id)}"]`);
+
+    const statusLines = () => Promise.all((ctx().statusLines?.list() ?? []).map(async ({ id, label, text, run }) => {
+        const element = statusLineElement(id);
+        return { id, label, text: text.replace(/\s+/g, ' ').trim(), icon: element && await drawIcon(element).catch(() => null), runs: !!run };
+    }));
+
+    let statusLineTurn = 0;
+
+    async function pushStatusLines() {
+        const turn = ++statusLineTurn;
+        const lines = await statusLines();
+        // Drawing an icon can take a while the first time. A later change is not undone by an earlier one.
+        if (turn === statusLineTurn) post('statusLines', { lines });
+    }
+
+    /** Clicks a button or a status line and says what that opened. More buttons come back as rows for a submenu. */
+    async function runAction({ key = null, line = null }) {
+        const action = line === null ? listedActions.get(key) : { element: statusLineElement(line), label: ctx().statusLines?.list().find((x) => x.id === line)?.label };
+        if (!action?.element?.isConnected) throw new Error(line === null ? 'That button is gone. Open the menu again.' : 'That line is gone.');
         const before = {
             rows: new Set(listActions('wand').map((x) => x.element)), menus: floatingMenus(), windows: floatingWindows(), drawers: openDrawers(), popups: popupCount(), panels: shownPanels.length,
         };
@@ -1532,6 +1551,8 @@
         setPresentation({ mode: 'companion' });
         post('ready', await snapshot());
         pushChat();
+        if (types.STATUS_LINES_CHANGED) c.eventSource.on(types.STATUS_LINES_CHANGED, debounce(pushStatusLines, 40));
+        pushStatusLines();
         // SillyTavern can open its last chat, and ask, before the app is ready for it.
         if (personaAsk) postPersonaAsk();
         if (openPopups.length) pushPopup({ again: true });

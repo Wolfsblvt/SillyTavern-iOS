@@ -53,6 +53,11 @@ The header shows the back button, the character's avatar, and the character's na
 - Tapping the **avatar** opens or closes the stage.
 - The trailing **sliders** button opens the AI configuration sheet.
 
+### Status lines
+Extensions can keep a short text in view, such as the current task. It sits on one line below the header, and below the stage when that is open. Without any, nothing is there.
+- One line that fits: a tap does what the extension wants, if anything.
+- Several, or a text that is too long: the first shows with the number of others, and a tap unfolds them all, each with its extension's name. The arrow, or using a line, folds them up again, and so does typing.
+
 ### Transcript
 - Text uses the full width. In 1:1 chats there are no avatars beside messages.
 - In groups, avatar and name appear only where the speaker changes. A setting can show them on every message.
