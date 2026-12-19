@@ -1517,7 +1517,7 @@
                     // A message hidden from the prompt keeps its speaker and gets is_system; a true system message has an extra.type.
                     ref: holdMessage(message), isUser: !!message.is_user, isSystem: !!message.extra?.type,
                     isHidden: !!message.is_system && !message.extra?.type,
-                    text: String(message.mes ?? ''),
+                    text: String(message.mes ?? ''), preview: stripHtml(message.mes).slice(0, 300),
                 });
             }, 450);
         }, { passive: true });

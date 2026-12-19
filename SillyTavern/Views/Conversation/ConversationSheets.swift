@@ -436,7 +436,7 @@ struct MessageMenu: View {
 
     private func overview(_ extensions: ActionRows) -> some View {
         PaletteSheet(title: request.isUser ? "Your message" : "Message") {
-            Text(request.text)
+            Text(request.preview)
                 .font(palette.font(.meta))
                 .foregroundStyle(palette.secondary)
                 .lineLimit(3)

@@ -59,4 +59,9 @@ struct NavigationAndSettingsTests {
         #expect(options["dragSwipe"] as? Bool == false)
         #expect(options["textSize"] as? Double == 22)
     }
+
+    @Test(arguments: [("Mirelle Vance", "Mirelle"), ("Professor Aldous Quill", "Aldous"), ("The Narrator", "Narrator"), ("Tomo", "Tomo"), ("", "")])
+    func shortNamesLeaveOutATitle(name: String, short: String) {
+        #expect(name.shortName == short)
+    }
 }

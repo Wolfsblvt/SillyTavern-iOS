@@ -76,8 +76,8 @@ struct ActionSheet<Overview: View>: View {
             }
             close()
             guard result?.opens == .files || result?.opens == .drawer else { return }
-            // Both are presented from the screen below, so this sheet has to finish leaving first.
-            try? await Task.sleep(for: .milliseconds(450))
+            // Both are presented from the screen below.
+            await STRuntime.sheetsHaveLeft()
             if result?.opens == .files {
                 await runtime.openHeldFilePicker()
             } else {

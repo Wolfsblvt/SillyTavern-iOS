@@ -111,9 +111,17 @@ extension STRuntime {
         }
         closeSheet()
         Task {
-            // Let the sheet finish leaving before full SillyTavern is presented.
-            try? await Task.sleep(for: .milliseconds(450))
+            await Self.sheetsHaveLeft()
             openFull(panel: panel)
+        }
+    }
+
+    /// What is presented while a sheet is still leaving can end up inside that sheet, so this waits until it is gone.
+    static func sheetsHaveLeft() async {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        // A sheet that stays, whatever the reason, must not keep the user from what they asked for.
+        for _ in 0..<60 where windows.contains(where: { $0.rootViewController?.presentedViewController != nil }) {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 }
@@ -360,6 +368,14 @@ struct Toast: View {
         .panel()
         .padding(.horizontal, 16)
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension String {
+    /// What to call a character where there is little room: the first name, without a title before it.
+    var shortName: String {
+        let name = replacingOccurrences(of: #"^(Professor|Captain|Sister|Dr\.|The) "#, with: "", options: .regularExpression)
+        return name.split(separator: " ").first.map(String.init) ?? self
     }
 }
 

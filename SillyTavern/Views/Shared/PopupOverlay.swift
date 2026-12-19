@@ -387,7 +387,7 @@ private struct PagePopup: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             if isReady {
-                RetainedWebView(placement: runtime.placement).ignoresSafeArea()
+                RetainedWebView(placement: runtime.placement).ignoresSafeArea(edges: .vertical)
             }
             Button {
                 Task { await runtime.cancelPopup(popup.id) }

@@ -188,7 +188,8 @@ private struct MatchRow: View {
                         Spacer(minLength: 8)
                         Text(RelativeTime.short(match.lastDate))
                             .font(palette.font(.meta))
-                            .foregroundStyle(palette.tertiary)
+                            .foregroundStyle(palette.secondary)
+                            .fixedSize()
                     }
                     Text(passage)
                         .font(palette.font(.body))
@@ -238,7 +239,7 @@ private struct FavouritesStrip: View {
                         } label: {
                             VStack(spacing: 6) {
                                 AvatarView(url: runtime.images.avatarThumbnail(file: character.avatar), loader: runtime.images, name: character.name, width: 60)
-                                Text(firstName(character.name))
+                                Text(character.name.shortName)
                                     .font(palette.font(.meta))
                                     .lineLimit(1)
                                     .frame(width: 68)
@@ -258,11 +259,6 @@ private struct FavouritesStrip: View {
         let subject = STSubject.character(character.avatar)
         Task { await runtime.open(subject) }
         navigator.show(.chat(subject), fromList: true)
-    }
-
-    private func firstName(_ name: String) -> String {
-        let trimmed = name.replacingOccurrences(of: #"^(Professor|Captain|Sister|Dr\.|The) "#, with: "", options: .regularExpression)
-        return trimmed.split(separator: " ").first.map(String.init) ?? name
     }
 }
 
@@ -291,7 +287,8 @@ private struct ChatRow: View {
                         Spacer(minLength: 8)
                         Text(RelativeTime.short(chat.lastDate))
                             .font(palette.font(.meta))
-                            .foregroundStyle(palette.tertiary)
+                            .foregroundStyle(palette.secondary)
+                            .fixedSize()
                     }
                     Text(chat.lastMessage.isEmpty ? chat.chatName : chat.lastMessage)
                         .font(palette.font(.body))

@@ -64,6 +64,7 @@ final class ConnectedJourneyTests: XCTestCase {
         let back = app.buttons["back-to-app"]
         XCTAssertTrue(back.waitForExistence(timeout: 20))
         XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 10), "Full SillyTavern does not show the same chat.")
+        XCTAssertLessThan(back.frame.minX, 60, "Full SillyTavern does not fill the screen.")
         keepScreenshot(app, "Full SillyTavern")
 
         back.tap()
@@ -324,6 +325,8 @@ final class ConnectedJourneyTests: XCTestCase {
             // Beside the list the chat stays on screen, and the page shows its popup there.
             let ok = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] 'OK'")).firstMatch
             XCTAssertTrue(ok.waitForExistence(timeout: 20), "The page did not show its popup.")
+            assertInView(ok, above: composer, "The page's popup is behind the dock.")
+            XCTAssertEqual(ok.frame.midX, app.webViews.firstMatch.frame.midX, accuracy: 12, "The page's popup is not in the middle of the chat.")
             keepScreenshot(app, "Popup of the page")
         } else {
             XCTAssertTrue(close.waitForExistence(timeout: 20), "The page's popup did not come to the chat list. On screen: \(visibleText(app))")
