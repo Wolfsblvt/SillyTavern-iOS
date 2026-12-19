@@ -53,6 +53,8 @@ final class Navigator {
             guard wide != oldValue.isWide else { return }
             if wide {
                 detailPath = tab == .chats ? chatsPath : libraryPath
+                // The list can switch tabs meanwhile, and then this one would bring an old chat back.
+                if tab == .chats { chatsPath = [] } else { libraryPath = [] }
             } else if tab == .chats {
                 chatsPath = detailPath
             } else {
