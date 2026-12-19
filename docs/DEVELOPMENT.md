@@ -37,7 +37,7 @@ The run keeps `artifacts/test/` as the artifacts `ios-test-results-phone` and `i
 
 The workflow's `device` job runs it with the run number as the build number and keeps the IPA as the `sillytavern-unsigned` artifact for seven days, with its SHA-256 in the run summary. The [Wolf Ops first-party signing lane](https://github.com/Wolfsblvt/wolf-ops/blob/main/services/ios-install/README.md#wolfs-own-apps) fetches that artifact from a successful run, signs it for Wolf's registered devices and publishes it to his install page, as it does for Foldfinch. TestFlight goes through the same lane. This repository holds nothing signing-related and never delivers to a device.
 
-A development launch argument connects the app at startup when no server is saved yet: `-STServerURL http://127.0.0.1:8000`.
+A development launch argument connects the app at startup, whatever server was open last: `-STServerURL http://127.0.0.1:8000`.
 
 ## Layout
 

@@ -19,12 +19,12 @@ final class AppModel {
         let servers = servers ?? ServerStore()
         self.servers = servers
         self.settings = settings ?? AppSettings()
-        if let active = servers.active {
-            start(active)
-        } else if let address = UserDefaults.standard.string(forKey: Self.serverURLArgument),
-                  let url = try? ServerAddress.normalize(address) {
-            // Development and CI: `-STServerURL http://127.0.0.1:8000` connects at launch.
+        if let address = UserDefaults.standard.string(forKey: Self.serverURLArgument),
+           let url = try? ServerAddress.normalize(address) {
+            // Development and CI: `-STServerURL http://127.0.0.1:8000` connects there at launch, whatever was open last.
             connect(to: url)
+        } else if let active = servers.active {
+            start(active)
         }
     }
 
