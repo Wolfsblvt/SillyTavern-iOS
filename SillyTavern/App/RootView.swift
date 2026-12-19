@@ -116,9 +116,19 @@ private struct ConnectedRoot: View {
         .onChange(of: sizeClass, initial: true) { _, size in
             navigator.wide = size == .regular
         }
+        .onChange(of: threadOnScreen, initial: true) { _, thread in
+            runtime.threadOnScreen = thread
+        }
         .onChange(of: OpenChat(subject: runtime.chat.subject, isSettled: runtime.isSettled)) { _, open in
             if open.isSettled { navigator.follow(open.subject) }
         }
+    }
+
+    /// Full SillyTavern shows whichever chat is open there.
+    private var threadOnScreen: STThread? {
+        guard scenePhase == .active else { return nil }
+        if runtime.presentation == .full { return runtime.chat.thread }
+        return navigator.openChatSubject.flatMap { runtime.openThread(of: $0) }
     }
 
     private struct OpenChat: Equatable {

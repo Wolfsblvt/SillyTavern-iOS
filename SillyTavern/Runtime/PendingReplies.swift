@@ -40,6 +40,8 @@ struct ReplyTicket: Codable, Equatable, Sendable {
         return nil
     }
 
+    var thread: STThread? { subject.map { STThread(subject: $0, chatId: chatId) } }
+
     var encoded: String? {
         (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) }
     }

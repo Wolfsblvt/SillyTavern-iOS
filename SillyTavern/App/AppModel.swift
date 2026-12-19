@@ -47,6 +47,7 @@ final class AppModel {
     func forget(_ profile: ServerProfile) {
         servers.remove(profile.id)
         CredentialStore().removeBasicAuth(for: profile.id)
+        UnreadReplies.shared.forget(profile.id)
     }
 
     /// Back to the connection screen without forgetting the server or its session.

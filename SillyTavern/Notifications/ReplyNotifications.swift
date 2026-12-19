@@ -65,7 +65,13 @@ final class ReplyNotifications {
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        ReplyWaiter.shared.onEnd = { ReplyNotifications.shared.announce($0, $1) }
+        ReplyWaiter.shared.onEnd = { ticket, outcome in
+            ReplyNotifications.shared.announce(ticket, outcome)
+            // In the app, the page tells about new messages itself.
+            if outcome == .ready, let thread = ticket.thread, UIApplication.shared.applicationState != .active {
+                UnreadReplies.shared.mark(thread, on: ticket.server)
+            }
+        }
         ReplyWaiter.shared.resume()
         return true
     }

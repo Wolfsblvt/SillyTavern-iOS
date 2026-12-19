@@ -69,6 +69,24 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 20))
         XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 10), "The transcript was lost on the way back.")
         keepScreenshot(app, "Back in the app")
+
+        // A reply that arrives while the chat isn't on screen gives it a dot in the list, until it is opened.
+        // On iPad the list stands beside the chat, so the chat stays on screen.
+        if pad { return }
+        composer.tap()
+        // The mock model answers this one after ten seconds.
+        composer.typeText("Take a breath.")
+        app.buttons["send"].tap()
+        waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
+        app.buttons["Back to Chats"].tap()
+        let unread = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS 'New message'", character)).firstMatch
+        XCTAssertTrue(unread.waitForExistence(timeout: 60), "The new reply has no dot in the list. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Unread")
+        unread.tap()
+        XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 30))
+        app.buttons["Back to Chats"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertFalse(unread.exists, "The dot stayed after the chat was opened.")
     }
 
     /// Accessibility text sizes reach SillyTavern's transcript too, not only the app's own screens.

@@ -278,6 +278,7 @@ private struct ChatRow: View {
     var body: some View {
         let name = runtime.name(of: subject)
         let current = navigator.wide && runtime.chat.subject == subject
+        let unread = chat.thread.map { UnreadReplies.shared.contains($0, on: runtime.profile.id) } ?? false
         Button {
             Task { await runtime.open(subject, chatFile: chat.fileName) }
             navigator.show(.chat(subject), fromList: true)
@@ -296,6 +297,13 @@ private struct ChatRow: View {
                         .font(palette.font(.body))
                         .foregroundStyle(palette.secondary)
                         .lineLimit(2)
+                }
+                if unread {
+                    Circle()
+                        .fill(palette.accent)
+                        .frame(width: 10, height: 10)
+                        .accessibilityElement()
+                        .accessibilityLabel("New message")
                 }
             }
             .padding(.vertical, 10)
