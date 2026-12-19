@@ -53,7 +53,7 @@ actions?.register('my-extension:summarize', {
 - The icon is the name of a solid Font Awesome icon, as elsewhere in SillyTavern.
 - `register` returns a handle with `unregister()`.
 
-A tap can do its work right away, or open a popup, a menu, a panel, a file picker or one of SillyTavern's drawers. The app follows along. **Open it within 0.3 seconds.** If you have to load something first, open the popup or panel at once and fill it when the data is there. A menu that opens later doesn't become a submenu in the app.
+A tap can do its work right away, or open a popup, a menu, a panel, a file picker or one of SillyTavern's drawers. The app follows along. If you have to load something first, open the popup or panel at once and fill it when the data is there. A menu or window that comes within three seconds still shows, but the user is back in the chat by then and sees it pop up.
 
 ## Popups
 
