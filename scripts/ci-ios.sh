@@ -8,7 +8,7 @@
 #
 # Optional: ST_SERVER_URL=http://127.0.0.1:8011 runs the connected journey against that SillyTavern
 # (start a disposable one with testing/fixtures/serve-sillytavern.sh). Without it the UI tests check
-# only the connect screen.
+# only the connect screen. ST_OLD_SERVER_URL is the same for a release that is too old for the app.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -122,6 +122,7 @@ settle() {
 
 # Xcode hands TEST_RUNNER_-prefixed variables to the UI tests without the prefix.
 export TEST_RUNNER_ST_SERVER_URL="${ST_SERVER_URL:-}"
+export TEST_RUNNER_ST_OLD_SERVER_URL="${ST_OLD_SERVER_URL:-}"
 
 # What keeps the machine busy, every 15 seconds. A test that ran out of time may have met a slow runner
 # or a busy app, and its own log can't tell them apart.

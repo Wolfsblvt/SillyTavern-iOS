@@ -170,6 +170,7 @@ struct ConnectFailureView: View {
         case .refused: "The server refused this device"
         case .notSillyTavern: "This doesn't look like SillyTavern"
         case .adapterTimeout: "SillyTavern didn't finish starting"
+        case .adapterFailed: "The app's own screens couldn't start"
         case .outdated: "This SillyTavern is too old for the app"
         }
     }
@@ -184,6 +185,8 @@ struct ConnectFailureView: View {
             "\(host) answered, but not as a SillyTavern server the app can open. \(detail)"
         case .adapterTimeout:
             "The page at \(host) loaded, but SillyTavern didn't report that it was ready. An extension may have stopped it starting, or the connection dropped. Full SillyTavern may still work."
+        case .adapterFailed(let detail):
+            "SillyTavern at \(host) is running, but the app stopped with an error while it connected to it. An extension may be in the way. Full SillyTavern still works here.\n\n\(detail)"
         case .outdated(let version, let missing):
             "\(host) runs SillyTavern \(version ?? "of an unknown version"). The app's own screens need a newer SillyTavern. Update the server and try again, or use full SillyTavern here until then.\n\nMissing: \(missing.joined(separator: ", "))"
         }

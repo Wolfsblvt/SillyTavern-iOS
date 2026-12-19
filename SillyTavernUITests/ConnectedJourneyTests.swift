@@ -71,6 +71,33 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Back in the app")
     }
 
+    /// A release without the core changes the app needs: the app says so, and full SillyTavern works in it.
+    @MainActor
+    func testServerTooOldForTheApp() throws {
+        let server = ProcessInfo.processInfo.environment["ST_OLD_SERVER_URL"] ?? ""
+        try XCTSkipIf(server.isEmpty, "Set ST_OLD_SERVER_URL to a SillyTavern that is too old for the app.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let title = app.staticTexts["This SillyTavern is too old for the app"]
+        XCTAssertTrue(title.waitForExistence(timeout: 200), "The app did not say that the server is too old. On screen: \(visibleText(app))")
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'runs SillyTavern 1.' AND label CONTAINS 'getContext().chatInput'")).firstMatch.exists,
+            "The version or what it lacks is missing. On screen: \(visibleText(app))"
+        )
+        keepScreenshot(app, "Too old")
+
+        app.buttons["open-full-only"].tap()
+        XCTAssertTrue(app.buttons["Close"].waitForExistence(timeout: 10))
+        XCTAssertTrue(webText(app, ["SillyTavern 1.", "Recent Chats"]).waitForExistence(timeout: 30), "Full SillyTavern does not show. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Too old, full SillyTavern")
+
+        app.buttons["Close"].tap()
+        XCTAssertTrue(app.textFields["server-address"].waitForExistence(timeout: 10), "Close did not lead back to the address.")
+    }
+
     /// The app's own words on screen, so a failed run's log says which state it was stuck in.
     @MainActor
     private func visibleText(_ app: XCUIApplication) -> String {
