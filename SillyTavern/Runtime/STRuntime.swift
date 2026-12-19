@@ -784,6 +784,20 @@ final class STRuntime: NSObject {
         await switchChat(to: subject, "newChat", args)
     }
 
+    /// Has SillyTavern import character card files, and names the last new character, if any.
+    /// SillyTavern itself says which files it couldn't read.
+    func importCards(_ files: [PickedFile]) async -> STSubject? {
+        let entries = files.map { ["name": $0.name, "type": $0.type, "base64": $0.data.base64EncodedString()] }
+        do {
+            let avatars = try await bridge.call("importCards", ["files": entries], as: [String].self)
+            await refreshSnapshot()
+            return avatars.last.map { .character($0) }
+        } catch {
+            notice = error.localizedDescription
+            return nil
+        }
+    }
+
     private func switchChat(to subject: STSubject, _ method: String, _ args: [String: Any]) async {
         requestedSubject = subject
         switches += 1

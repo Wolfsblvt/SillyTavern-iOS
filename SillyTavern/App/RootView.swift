@@ -31,6 +31,10 @@ struct RootView: View {
             notifications.tapped = nil
             model.open(ticket, wide: sizeClass == .regular)
         }
+        .onOpenURL { model.take(card: $0) }
+        .onChange(of: model.canImportCards, initial: true) { _, ready in
+            if ready { Task { await model.importOpenedCards() } }
+        }
         .onChange(of: model.settings.edgeBack, initial: true) { _, enabled in
             EdgeBack.enabled = enabled
         }

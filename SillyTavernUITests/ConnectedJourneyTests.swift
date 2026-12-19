@@ -397,6 +397,32 @@ final class ConnectedJourneyTests: XCTestCase {
     private enum Exit: String { case homeButton, homeScreen, settingsApp }
     private var exits: [Exit] = [.homeButton, .homeScreen, .settingsApp]
 
+    /// A character card opened with the app, as Files does it: SillyTavern imports it and the app shows the character.
+    @MainActor
+    func testOpenCharacterCard() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Mirelle Vance")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear.")
+
+        // Phone and iPad can run against one server, so each brings its own character.
+        let name = UIDevice.current.userInterfaceIdiom == .pad ? "Oriel Pad" : "Oriel Phone"
+        let card: [String: Any] = [
+            "spec": "chara_card_v2", "spec_version": "2.0",
+            "data": ["name": name, "first_mes": "The lamp is lit.", "creator_notes": "Keeps the lighthouse.", "tags": [String]()] as [String: Any],
+        ]
+        let file = FileManager.default.temporaryDirectory.appending(path: "oriel.json")
+        try JSONSerialization.data(withJSONObject: card).write(to: file)
+        app.open(file)
+
+        XCTAssertTrue(app.staticTexts["Keeps the lighthouse."].waitForExistence(timeout: 200), "The opened character card did not show its character. On screen: \(visibleText(app))")
+        XCTAssertTrue(app.staticTexts[name].exists)
+        keepScreenshot(app, "Opened character card")
+    }
+
     @MainActor
     private func leave(_ app: XCUIApplication) {
         let left = NSPredicate { app, _ in

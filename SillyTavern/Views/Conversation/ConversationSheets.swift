@@ -370,6 +370,12 @@ extension PickedFile {
         self.init(name: url.lastPathComponent, type: type, data: data)
     }
 
+    /// Whether iOS made this copy for the app when another app opened the file with it.
+    static func isHandedOverCopy(_ url: URL, home: String = NSHomeDirectory()) -> Bool {
+        let folder = url.deletingLastPathComponent().resolvingSymlinksInPath()
+        return folder.lastPathComponent.hasSuffix("Inbox") && folder.path.hasPrefix(URL(filePath: home).resolvingSymlinksInPath().path + "/")
+    }
+
     /// Photos as JPEG, which every SillyTavern browser and captioning backend reads; HEIC is not.
     static func photos(_ items: [PhotosPickerItem]) async -> [PickedFile] {
         var files: [PickedFile] = []

@@ -10,6 +10,9 @@ final class AppModel {
     private(set) var runtime: STRuntime?
     /// Navigation belongs to one server's session; it starts fresh when the server changes.
     private(set) var navigator = Navigator()
+    /// Character cards another app handed over, until SillyTavern is there to import them.
+    private(set) var openedCards: [PickedFile] = []
+    private var importingCards = false
 
     init(servers: ServerStore? = nil, settings: AppSettings? = nil) {
         // Built here rather than as default arguments, which run outside the main actor.
@@ -69,6 +72,43 @@ final class AppModel {
         navigator.wide = wide
         navigator.show(.chat(subject), fromList: true)
         runtime?.openOnceReady(subject, chatFile: ticket.chatId)
+    }
+
+    /// Takes a character card from Files or another app. It waits until a server is connected.
+    func take(card url: URL) {
+        guard url.isFileURL else { return }
+        let card = PickedFile(contentsOf: url)
+        // iOS leaves the app its own copy of the file. Nothing else removes it.
+        if PickedFile.isHandedOverCopy(url) { try? FileManager.default.removeItem(at: url) }
+        if let card { openedCards.append(card) }
+        // SillyTavern imports nothing while it writes, so the card waits.
+        if card == nil {
+            runtime?.notice = "That file couldn’t be read."
+        } else if runtime?.chat.generating == true {
+            runtime?.notice = "The character is imported once SillyTavern has finished writing."
+        }
+    }
+
+    /// Cards are waiting, and SillyTavern is there and free to import them.
+    var canImportCards: Bool {
+        guard let runtime, !openedCards.isEmpty else { return false }
+        return runtime.isSettled && !runtime.chat.generating
+    }
+
+    /// Imports the waiting cards on the connected server and shows the new character.
+    func importOpenedCards() async {
+        guard !importingCards, canImportCards, let runtime else { return }
+        importingCards = true
+        defer { importingCards = false }
+        // More can arrive while SillyTavern asks about a card's tags.
+        while canImportCards, runtime === self.runtime {
+            let cards = openedCards
+            openedCards = []
+            navigator.showSettings = false
+            if let character = await runtime.importCards(cards), runtime === self.runtime {
+                navigator.show(.profile(character), fromList: true)
+            }
+        }
     }
 
     private func start(_ profile: ServerProfile) {

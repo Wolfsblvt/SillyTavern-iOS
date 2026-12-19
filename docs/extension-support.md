@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document says how SillyTavern extensions fare in the app today, and how the app will support them without an app update for each one. Wolf set the direction on 2026-12-18 and had the two SillyTavern parts built the same day: the popup events ([#6433](https://github.com/SillyTavern/SillyTavern/pull/6433)) and the actions API ([#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)), both open against `staging`. The app side uses both: native popups, rows for extensions' buttons with submenus, and a view for their panels. Its page side is checked in desktop WebKit and Chromium; [Development](DEVELOPMENT.md) says what the simulator tests cover.
+This document says how SillyTavern extensions fare in the app today, and how the app will support them without an app update for each one. Wolf set the direction on 2026-12-18 and had the two SillyTavern parts built the same day: the popup events ([#6433](https://github.com/SillyTavern/SillyTavern/pull/6433)) and the actions API ([#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)), both merged into `staging`. The app side uses both: native popups, rows for extensions' buttons with submenus, and a view for their panels. Its page side is checked in desktop WebKit and Chromium; [Development](DEVELOPMENT.md) says what the simulator tests cover.
 
 Wolf: "SillyTavern thrives on the ecosystem of extensions. That means people use tons of them. Some will work out of the gate with the app. Some might not. We should build an API/connector layer for extensions to work with the iOS app, without us having to update the iOS app itself."
 
@@ -142,8 +142,8 @@ A new *kind* of native place, such as a widget, still needs an app update.
 
 ## Order
 
-1. **Popups:** the events are in [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433). The app draws the plain ones and brings the others to the front.
-2. **Actions in core:** in [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434). Moving SillyTavern's built-in extensions over is optional, because the list has their buttons already.
+1. **Popups:** the events are merged with [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433). The app draws the plain ones and brings the others to the front.
+2. **Actions in core:** merged with [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434). Moving SillyTavern's built-in extensions over is optional, because the list has their buttons already.
 3. **Extension rows in the app's menus,** with submenus and the panel view: built.
 4. **The interface question in core,** and a page for extension authors.
 5. **Test widely used extensions** and publish what works. The first five are above.

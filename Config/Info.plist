@@ -18,6 +18,69 @@
 	<!-- The app uses only the system's own encryption (HTTPS), which is exempt from export documentation. -->
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!--
+		Character cards: Files and other apps offer "SillyTavern" for these, and the app has SillyTavern import them.
+		"Alternate" keeps the system's own apps first. The app gets its own copy of each file.
+	-->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Character card</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.png</string>
+				<string>public.json</string>
+				<string>public.yaml</string>
+				<string>com.wolfsblvt.sillytavern.charx</string>
+				<string>com.wolfsblvt.sillytavern.byaf</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<!-- Both formats belong to other apps; iOS doesn't know them, so the app describes them. -->
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.wolfsblvt.sillytavern.charx</string>
+			<key>UTTypeDescription</key>
+			<string>Character card (CharX)</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>charx</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.wolfsblvt.sillytavern.byaf</string>
+			<key>UTTypeDescription</key>
+			<string>Character archive (BYAF)</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>byaf</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 	<!-- Noto Sans, SillyTavern's own font, for the SillyTavern look (SillyTavern/Fonts, SIL OFL 1.1). -->
 	<key>UIAppFonts</key>
 	<array>
