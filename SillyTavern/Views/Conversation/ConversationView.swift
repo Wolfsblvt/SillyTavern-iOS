@@ -324,9 +324,9 @@ private struct BesideSwitch: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            choice(.character, "Show the character", systemImage: "person.crop.square")
-            choice(.list, "Show the chat list", systemImage: "sidebar.left")
-            choice(.nothing, "Wider text", systemImage: "arrow.left.and.right")
+            choice(.character, "Show character", systemImage: "person.crop.square")
+            choice(.list, "Show chat list", systemImage: "sidebar.left")
+            choice(.nothing, "Show chat only", systemImage: "arrow.left.and.right")
         }
         .background(RoundedRectangle(cornerRadius: 10).fill(palette.fill).frame(height: 40))
         .accessibilityElement(children: .contain)
@@ -369,7 +369,7 @@ private struct ColumnButton: View {
                 .foregroundStyle(isShown ? palette.accent : palette.secondary)
                 .frame(width: 44, height: 44)
         }
-        .accessibilityLabel(isShown ? "Hide the \(title)" : "Show the \(title)")
+        .accessibilityLabel(isShown ? "Hide \(title)" : "Show \(title)")
     }
 }
 
@@ -423,10 +423,10 @@ struct StageView: View {
 
     private var facts: some View {
         RowGroup {
-            fact("Chat", isOpen ? [runtime.chat.name, runtime.chat.messageCount == 1 ? "1 message" : "\(runtime.chat.messageCount) messages"] : ["Opening…"], opens: .chats)
+            fact("Chat", isOpen ? [runtime.chat.name, runtime.chat.messageCount == 1 ? "1 message" : "\(runtime.chat.messageCount) messages"] : ["Loading…"], opens: .chats)
             if let config = runtime.aiConfig {
                 if let profile = config.profiles.first(where: { $0.id == config.selectedProfile }) {
-                    fact("Connection profile", [profile.name, profile.detail], opens: .ai)
+                    fact("Connection Profile", [profile.name, profile.detail], opens: .ai)
                 }
                 fact("Preset", [config.selectedPreset ?? "None", config.reasoningEffort.map { "reasoning \($0)" }], opens: .ai)
             }
