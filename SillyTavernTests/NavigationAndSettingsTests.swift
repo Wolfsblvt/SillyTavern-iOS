@@ -40,6 +40,17 @@ struct NavigationAndSettingsTests {
         #expect(navigator.openChatSubject == .group("3"))
     }
 
+    @Test func noOldChatStaysBehindInTheOtherTab() {
+        let navigator = Navigator()
+        navigator.show(.chat(.character("Tomo.png")), fromList: true)
+        navigator.wide = true
+        navigator.tab = .library
+        navigator.show(.chat(.group("3")), fromList: true)
+        navigator.wide = false
+        #expect(navigator.libraryPath == [.chat(.group("3"))])
+        #expect(navigator.chatsPath.isEmpty)
+    }
+
     @Test func chatScreenFollowsTheChatSillyTavernHasOpen() {
         let navigator = Navigator()
         navigator.follow(.character("Tomo.png"))

@@ -612,6 +612,7 @@ final class STRuntime: NSObject {
         if changedChat {
             nextSpeaker = nil
             messageMenu = nil
+            actionMenu = nil
             shareDraftSoon()
             Task { await refreshQuickReplies() }
         }
@@ -680,9 +681,12 @@ final class STRuntime: NSObject {
 
     /// Shows what a button opened only after its sheet had closed, because it loads something first.
     private func follow(late result: STActionResult) async {
-        let thread = chat.thread
+        let thread = threadOnScreen
         await Self.sheetsHaveLeft()
-        guard presentation == .companion, chat.thread == thread else { return }
+        guard presentation == .companion, thread != nil, threadOnScreen == thread else {
+            // The user has left the chat it belongs to.
+            return await closeActionMenus(all: true)
+        }
         switch result.opens {
         case .menu: actionMenu = result.menu
         case .drawer: openFull()

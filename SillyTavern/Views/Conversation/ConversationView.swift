@@ -89,6 +89,7 @@ struct ConversationView: View {
                 Task { await runtime.open(subject) }
             }
         }
+        .onDisappear { runtime.actionMenu = nil }
         .task(id: insets) {
             runtime.setTranscriptInsets(top: insets.top, bottom: insets.bottom)
         }
