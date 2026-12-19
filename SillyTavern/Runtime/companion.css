@@ -7,7 +7,6 @@
 /* Everything around the chat belongs to the app while in companion presentation. */
 body.st-companion #top-bar,
 body.st-companion #top-settings-holder,
-body.st-companion #form_sheld,
 body.st-companion #left-nav-panel,
 body.st-companion #right-nav-panel,
 body.st-companion #character_popup,
@@ -21,6 +20,28 @@ body.st-companion .extraMesButtonsHint,
 body.st-companion .extraMesButtons,
 body.st-companion #chat .last_mes .mes_block .swipeRightBlock {
     display: none !important;
+}
+
+/*
+ * SillyTavern's composer is out of sight, but keeps its layout. WebKit reports outdated styles for what is inside
+ * display: none. SillyTavern asks for its Stop button's style to tell that a generation ended, so without a layout
+ * GENERATION_ENDED never reached the extensions.
+ */
+body.st-companion #form_sheld {
+    position: fixed !important;
+    inset: 0 0 auto 0 !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    clip-path: inset(50%) !important;
+}
+
+/* The way to older messages, at the start of a long chat. */
+body.st-companion #show_more_messages {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
 }
 
 body.st-companion #sheld {
