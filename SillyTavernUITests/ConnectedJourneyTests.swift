@@ -142,10 +142,17 @@ final class ConnectedJourneyTests: XCTestCase {
     private func visibleText(_ app: XCUIApplication) -> String {
         // One snapshot: looking the texts up one by one fails the test when the screen changes meanwhile.
         func texts(_ element: XCUIElementSnapshot) -> [String] {
-            (element.elementType == .staticText ? [element.label] : []) + element.children.flatMap { texts($0) }
+            let own = switch element.elementType {
+            case .staticText: [element.label]
+            case .button: ["[\(element.label)]"]
+            default: [String]()
+            }
+            return own + element.children.flatMap { texts($0) }
         }
         guard let screen = try? app.snapshot() else { return "nothing readable" }
-        return texts(screen).prefix(20).map { String($0.prefix(60)) }.joined(separator: " | ")
+        // A long chat fills the middle. What matters is mostly at its end and around it.
+        let all = texts(screen).map { String($0.prefix(60)) }
+        return (all.count > 60 ? all.prefix(15) + ["..."] + all.suffix(45) : all[...]).joined(separator: " | ")
     }
 
     /// A reply that fails says why at the end of the chat and can be tried again. A stopped one can be asked for again.
