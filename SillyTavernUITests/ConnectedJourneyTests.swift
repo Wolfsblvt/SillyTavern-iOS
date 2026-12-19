@@ -176,7 +176,21 @@ final class ConnectedJourneyTests: XCTestCase {
         composer.tap()
         composer.typeText("Later")
         keepScreenshot(app, "Failed reply")
+        func probe(_ step: String) {
+            func all(_ e: XCUIElementSnapshot) -> [String] { (e.label.hasPrefix("PROBELOG") ? [e.label] : []) + e.children.flatMap { all($0) } }
+            let log = (try? app.snapshot()).map { all($0).first ?? "no log" } ?? "no snapshot"
+            let button = app.webViews.buttons["Try again"].firstMatch
+            print("PROBE \(step) button \(button.exists ? "\(button.frame) hittable \(button.isHittable)" : "gone") keyboard \(app.keyboards.firstMatch.exists ? "\(app.keyboards.firstMatch.frame)" : "none") composer \(composer.frame) web \(app.webViews.firstMatch.frame) swipe \(app.buttons["New swipe"].exists) | \(log)")
+        }
+        probe("before")
         app.webViews.buttons["Try again"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 6)
+        probe("after tap")
+        if !app.buttons["New swipe"].exists {
+            app.webViews.buttons["Try again"].firstMatch.tap()
+            Thread.sleep(forTimeInterval: 6)
+            probe("after second tap")
+        }
         let newSwipe = app.buttons["New swipe"]
         XCTAssertTrue(newSwipe.waitForExistence(timeout: 30), "No reply came after another try. On screen: \(visibleText(app))")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)

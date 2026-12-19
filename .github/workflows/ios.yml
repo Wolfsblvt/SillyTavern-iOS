@@ -1,5 +1,5 @@
 name: iOS build and test
-run-name: iOS build and test · ${{ github.event.pull_request.head.ref || github.ref_name }}
+run-name: Retry tap probe · ${{ github.event.pull_request.head.ref || github.ref_name }}
 
 # Tests the app on simulators against a disposable SillyTavern, and builds the unsigned device app
 # that the Wolf Ops first-party signing lane signs for Wolf's devices (docs/DECISIONS.md D17).
@@ -30,7 +30,7 @@ jobs:
       # One runner each, so they run side by side and a failure on one keeps the other's result.
       fail-fast: false
       matrix:
-        family: [phone, pad]
+        family: [phone]
     runs-on: xcode-27
     timeout-minutes: 75
     steps:
@@ -66,58 +66,4 @@ jobs:
           name: ios-test-results-${{ matrix.family }}
           path: artifacts/test/
           retention-days: 7
-          if-no-files-found: ignore
-
-  device:
-    # Only this repository's own builds go to the signer; a fork's run carries no weight there.
-    if: github.repository == 'Wolfsblvt/SillyTavern-iOS'
-    runs-on: xcode-27
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Build the commit itself, not its merge with main, so the artifact belongs to one commit.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-
-      - name: Build the unsigned device app
-        id: ipa
-        run: ./scripts/build-unsigned-ipa.sh
-        env:
-          BUILD_NUMBER: ${{ github.run_number }}
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        id: upload
-        with:
-          name: sillytavern-unsigned
-          path: artifacts/ipa/SillyTavern-unsigned.ipa
-          retention-days: 7
-          compression-level: 0
-          if-no-files-found: error
-
-      - name: Summarize the build
-        env:
-          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-          IPA_SHA256: ${{ steps.ipa.outputs.sha256 }}
-          VERSION: ${{ steps.ipa.outputs.version }}
-          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
-        run: |
-          {
-            echo "### Unsigned device build"
-            echo
-            echo "| | |"
-            echo "| --- | --- |"
-            echo "| Run | \`$GITHUB_RUN_ID\` |"
-            echo "| Version and build | \`$VERSION\` (\`$GITHUB_RUN_NUMBER\`) |"
-            echo "| Commit | \`$COMMIT\` |"
-            echo "| \`SillyTavern-unsigned.ipa\` SHA-256 | \`$IPA_SHA256\` |"
-            echo "| Artifact \`sillytavern-unsigned\` | id \`$ARTIFACT_ID\` |"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: failure()
-        with:
-          name: device-build-log
-          path: artifacts/ipa/build.log
-          retention-days: 3
           if-no-files-found: ignore

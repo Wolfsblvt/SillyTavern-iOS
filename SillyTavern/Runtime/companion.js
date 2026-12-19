@@ -597,6 +597,13 @@
         await ctx().swipe.to(null, 'right', { message: last, forceSwipeId: last.swipes?.length ?? 1 });
     }
 
+    // Throwaway: what reaches the page.
+    const probeLog = (text) => { let box = document.getElementById('st-probe'); if (!box) { box = document.createElement('div'); box.id = 'st-probe'; box.style.cssText = 'position:fixed;left:0;right:0;top:45%;font-size:6px;z-index:9;pointer-events:none;opacity:.5'; document.body.append(box); } box.textContent = `PROBELOG ${(box.textContent || '').slice(9)} ; ${Math.round(performance.now())} ${text}`.slice(0, 3000); };
+    const probeName = (n) => `${n?.tagName}.${String(n?.className ?? '').slice(0, 30)}`;
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'touchcancel', 'mousedown', 'click']) window.addEventListener(type, (e) => { const t = e.touches?.[0] ?? e; probeLog(`${type} ${Math.round(t.clientX ?? -1)},${Math.round(t.clientY ?? -1)} ${probeName(e.target)}`); }, { capture: true, passive: true });
+    window.addEventListener('resize', () => probeLog(`resize ${innerWidth}x${innerHeight}`));
+    document.addEventListener('DOMContentLoaded', () => { new MutationObserver((l) => l.forEach((r) => [...r.addedNodes, ...r.removedNodes].forEach((n) => { if (n.classList?.contains('st-companion-error')) probeLog(`${r.addedNodes.length ? 'card added' : 'card removed'}`); }))).observe(document.body, { childList: true, subtree: true }); });
+
     // ---------- Replies that failed ----------
 
     /** Why the open chat's last reply failed, until something newer happens: { chatId, count, type, member, text } */
@@ -677,6 +684,7 @@
 
     /** Keeps the transcript's text clear of the native header and bottom band floating over it. */
     function setInsets({ top, bottom }) {
+        probeLog(`insets ${top} ${bottom} button ${JSON.stringify(document.querySelector('.st-companion-error button')?.getBoundingClientRect() ?? null)}`);
         keepReadingPosition(() => {
             document.documentElement.style.setProperty('--st-companion-top', `${Number(top) || 0}px`);
             document.documentElement.style.setProperty('--st-companion-bottom', `${Number(bottom) || 0}px`);

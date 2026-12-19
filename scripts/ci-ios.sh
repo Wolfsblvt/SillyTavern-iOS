@@ -193,6 +193,7 @@ test_on() {
         -destination "id=$device" \
         -derivedDataPath "$DERIVED" \
         -resultBundlePath "$OUT/$name.xcresult" \
+        -only-testing:SillyTavernUITests/ConnectedJourneyTests/testFailedReply \
         -parallel-testing-enabled NO \
         -test-timeouts-enabled YES \
         -default-test-execution-time-allowance 300 \
