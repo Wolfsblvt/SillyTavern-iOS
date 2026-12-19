@@ -54,6 +54,7 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(webText(app, replyHints).waitForExistence(timeout: 60), "No reply streamed into the transcript.")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
         keepScreenshot(app, "Conversation")
+        assertInView(webText(app, replyHints), above: composer, "The reply is behind the dock or the keyboard.")
 
         // Full SillyTavern shows the same page, then hands it back.
         app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
@@ -183,7 +184,9 @@ final class ConnectedJourneyTests: XCTestCase {
         composer.tap()
         composer.typeText("Later")
         keepScreenshot(app, "Failed reply")
-        app.webViews.buttons["Try again"].firstMatch.tap()
+        let tryAgain = app.webViews.buttons["Try again"].firstMatch
+        assertInView(tryAgain, above: composer, "The end of the chat is behind the dock or the keyboard.")
+        tryAgain.tap()
         let newSwipe = app.buttons["New swipe"]
         XCTAssertTrue(newSwipe.waitForExistence(timeout: 30), "No reply came after another try. On screen: \(visibleText(app))")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)
@@ -604,6 +607,15 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         waitForPicture(app)
         keepScreenshot(app, "Picture after a notification")
+    }
+
+    /// The page has to know how much of it the dock and the keyboard cover, so the end of the chat stays above them.
+    /// Elements of a page count as hittable behind them, and a tap there goes to a key.
+    @MainActor
+    private func assertInView(_ element: XCUIElement, above dock: XCUIElement, _ message: String) {
+        let deadline = Date().addingTimeInterval(5)
+        while element.frame.maxY > dock.frame.minY, Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
+        XCTAssertLessThanOrEqual(element.frame.maxY, dock.frame.minY, message)
     }
 
     /// The ways out of the app, best first. The iPhone Duo's simulator ignores the Home button, and opening
