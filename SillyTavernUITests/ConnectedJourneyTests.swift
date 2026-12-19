@@ -617,7 +617,7 @@ final class ConnectedJourneyTests: XCTestCase {
         continueAfterFailure = false
         executionTimeAllowance = 540
         let app = XCUIApplication()
-        app.launchArguments = ["-STServerURL", server]
+        app.launchArguments = ["-STServerURL", server, "-STExitInBackground", "YES"]
         app.launch()
 
         let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
@@ -633,12 +633,12 @@ final class ConnectedJourneyTests: XCTestCase {
         app.buttons["send"].tap()
         waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
         leave(app)
-        // Long enough for iOS to take the request over.
-        Thread.sleep(forTimeInterval: 5)
-        app.terminate()
+        // The app ends itself after six seconds.
+        Thread.sleep(forTimeInterval: 12)
         print("ENDED state \(app.state.rawValue)")
         openNotification([], "The reply is ready.", within: 150)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        print("ENDED then \(visibleText(app))")
         XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 90), "The reply is not in the chat. On screen: \(visibleText(app))")
         keepScreenshot(app, "Reply after the app ended")
     }
