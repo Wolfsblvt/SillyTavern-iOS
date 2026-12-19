@@ -77,6 +77,41 @@ struct ReplyNotificationTests {
         #expect(ReplyTicket(encoded: ticket.encoded) == ticket)
     }
 
+    @Test func marksTheChatWithTheNewMessageUntilItIsSeen() throws {
+        let defaults = try #require(UserDefaults(suiteName: "UnreadRepliesTests-\(UUID().uuidString)"))
+        let unread = UnreadReplies(defaults: defaults)
+        let home = UUID(), other = UUID()
+        let thread = try #require(try ticket().thread)
+        let older = STThread(subject: thread.subject, chatId: "Tomo - 0")
+        unread.mark(thread, on: home)
+        unread.clear(older, on: home)
+        // The app may be ended before the user comes back.
+        let reloaded = UnreadReplies(defaults: defaults)
+        #expect(reloaded.contains(thread, on: home))
+        #expect(!reloaded.contains(older, on: home))
+        #expect(!reloaded.contains(thread, on: other))
+        reloaded.clear(thread, on: home)
+        #expect(!UnreadReplies(defaults: defaults).contains(thread, on: home))
+    }
+
+    @Test func tellsNewMessagesFromTheUsersOwnChanges() {
+        func chat(_ index: Int, isUser: Bool = false, swipes: Int = 1, greeting: Bool = false, chatId: String = "Tomo - 1") -> STChatState {
+            var state = STChatState.none
+            state.characterAvatar = "Tomo.png"
+            state.chatId = chatId
+            state.last = STLastMessage(index: index, isUser: isUser, swipeId: swipes - 1, swipeCount: swipes, isGreeting: greeting)
+            return state
+        }
+        #expect(chat(4).hasNewMessage(since: chat(2)))
+        #expect(chat(4, swipes: 2).hasNewMessage(since: chat(4)))
+        // The user's own message without a reply, a swipe back, a deletion, and another chat.
+        #expect(!chat(5, isUser: true).hasNewMessage(since: chat(4)))
+        #expect(!chat(4).hasNewMessage(since: chat(4)))
+        #expect(!chat(2).hasNewMessage(since: chat(4)))
+        #expect(!chat(9).hasNewMessage(since: chat(2, chatId: "Tomo - 2")))
+        #expect(!chat(0, greeting: true).hasNewMessage(since: .none))
+    }
+
     @Test func staysQuietAboutWhatTheUserTurnedOff() throws {
         var ticket = try ticket()
         ticket.announcesFailure = false

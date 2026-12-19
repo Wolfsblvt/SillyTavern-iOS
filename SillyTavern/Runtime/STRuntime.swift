@@ -92,6 +92,12 @@ final class STRuntime: NSObject {
     private(set) var recentChats: [STRecentChat] = []
     private(set) var recentChatsLoaded = false
     private(set) var chat: STChatState = .none
+    /// The open chat when nothing was being written in it last.
+    private var settledChat: STChatState = .none
+    /// The chat the user is looking at, if any. New messages in it are read.
+    var threadOnScreen: STThread? {
+        didSet { if let threadOnScreen { UnreadReplies.shared.clear(threadOnScreen, on: profile.id) } }
+    }
     private(set) var quickReplies: [STQuickReplySet] = []
     /// Replies the server finishes without the page.
     private var pendingReplies = STPendingReplies()
@@ -578,6 +584,14 @@ final class STRuntime: NSObject {
     private func apply(chat state: STChatState) {
         let changedChat = state.thread != chat.thread
         chat = state
+        if changedChat {
+            settledChat = state
+        } else if !state.generating {
+            if state.hasNewMessage(since: settledChat), let thread = state.thread, thread != threadOnScreen {
+                UnreadReplies.shared.mark(thread, on: profile.id)
+            }
+            settledChat = state
+        }
         if changedChat {
             nextSpeaker = nil
             messageMenu = nil

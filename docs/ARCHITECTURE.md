@@ -76,6 +76,8 @@ Generated pictures take the same way: SillyTavern lists them with the pending re
 
 Its limits: iOS may put off a wait that starts in the background, such as the one for a group's second member, and lets the app wake up less often the more it does so; only what this app requested; nothing after the user swipes the app away in the app switcher, as iOS then cancels its downloads; nothing while the phone can't reach the server. A connection that fails for good is not reported as a failed reply.
 
+**The dot in the chat list** marks a chat that got a reply or picture while it wasn't on screen. The app sees that from the states the page reports, and while it is suspended from the same finished downloads. Opening the chat clears the dot. The app keeps the marks itself, per server: SillyTavern doesn't record what was read, so a message that arrived through another device gets no dot.
+
 **Still design: notifications that start elsewhere,** such as a message from another device or an extension's event.
 
 The accepted feature is mobile-native notifications, independent of any eventual native implementation of a setting panel. Keep upstream changes small, backwards-compatible, and owned by the core repository. Define meaningful events first: reply/message committed when the app is not active, generation completion or failure where the actual backend/runtime can observe it, and opt-in event notifications that map to a real chat. Clarify whether the originating client is still executing and whether the result was actually persisted; an in-app notification or push does not keep browser-side generation alive. Remote notification of a generation surviving app suspension requires an actual owned generation lifecycle, not an APNs promise.

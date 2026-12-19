@@ -75,8 +75,8 @@ const groupLines = [
     '*Ilse draws her hood back and listens, head tilted.* "The bell is on the east side. And it is not ringing in time with the wind."',
 ];
 
-/** What is answered late, long after iOS has suspended an app in the background. */
-const SLOW = [[/take your time/i, 100_000], [/take a minute/i, 60_000]];
+/** What is answered late: long after iOS has suspended an app in the background, or once the user has left the chat. */
+const SLOW = [[/take your time/i, 100_000], [/take a minute/i, 60_000], [/take a breath/i, 10_000]];
 const pauseFor = (text) => SLOW.find(([words]) => words.test(text))?.[1] ?? 0;
 const PICTURE_MS = 5000;
 

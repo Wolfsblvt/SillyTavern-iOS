@@ -173,6 +173,8 @@ struct STRecentChat: Decodable, Identifiable, Hashable, Sendable {
 
     var id: String { subject?.key ?? fileName }
 
+    var thread: STThread? { subject.map { STThread(subject: $0, chatId: fileName) } }
+
     var subject: STSubject? {
         if let groupId { return .group(groupId) }
         if let characterAvatar { return .character(characterAvatar) }
