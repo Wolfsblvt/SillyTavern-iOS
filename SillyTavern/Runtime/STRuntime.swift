@@ -681,8 +681,7 @@ final class STRuntime: NSObject {
     /// Shows what a button opened only after its sheet had closed, because it loads something first.
     private func follow(late result: STActionResult) async {
         let thread = chat.thread
-        // The sheet has to finish leaving.
-        try? await Task.sleep(for: .milliseconds(450))
+        await Self.sheetsHaveLeft()
         guard presentation == .companion, chat.thread == thread else { return }
         switch result.opens {
         case .menu: actionMenu = result.menu

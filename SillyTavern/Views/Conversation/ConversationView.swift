@@ -103,7 +103,8 @@ struct ConversationView: View {
                 // Beside the bars there can be a notch or, on iPhone Duo, the clock.
                 .ignoresSafeArea(edges: .vertical)
                 .accessibilityLabel(runtime.panel?.title ?? "Messages")
-            if !isOpen {
+            // While SillyTavern asks who the user is here, it shows the chat already.
+            if !isOpen && runtime.personaAsk?.subject != subject {
                 TranscriptLoading()
                     .transition(.opacity)
             }
@@ -242,6 +243,7 @@ private struct ConversationHeader: View {
                     HStack(spacing: 3) {
                         Text(runtime.chat.name ?? " ").lineLimit(1)
                         Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                            .opacity(runtime.chat.name == nil ? 0 : 1)
                     }
                     .font(palette.font(.meta))
                     .foregroundStyle(palette.secondary)
@@ -286,16 +288,21 @@ struct StageView: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            art
-            LinearGradient(colors: [.clear, sprite == nil ? .black.opacity(0.55) : palette.background], startPoint: .center, endPoint: .bottom)
-                .allowsHitTesting(false)
-            plate
-        }
-        .clipped()
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityIdentifier("stage")
+        plate
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .background {
+                ZStack {
+                    art
+                    LinearGradient(colors: [.clear, sprite == nil ? .black.opacity(0.55) : palette.background], startPoint: .center, endPoint: .bottom)
+                        .allowsHitTesting(false)
+                }
+                .clipped()
+                // Beside the chat the art reaches the edges of the screen, as the chat does.
+                .ignoresSafeArea(.container, edges: layout == .column ? .vertical : [])
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityIdentifier("stage")
     }
 
     private var plate: some View {
@@ -491,7 +498,7 @@ private struct Dock: View {
             .accessibilityLabel("Add and open: attachments, tools and SillyTavern")
 
             // What the user has typed stays while the server is away; sending waits for it.
-            TextField(runtime.phase == .ready ? "Message \(firstName)" : "Waiting for the server…", text: text, selection: $selection, axis: .vertical)
+            TextField(runtime.phase == .ready ? "Message \(addressee)" : "Waiting for the server…", text: text, selection: $selection, axis: .vertical)
                 .font(palette.font(.message))
                 .lineLimit(1...7)
                 .focused($fieldFocused)
@@ -527,8 +534,10 @@ private struct Dock: View {
         }
     }
 
-    private var firstName: String {
-        runtime.name(of: subject).split(separator: " ").first.map(String.init) ?? ""
+    private var addressee: String {
+        let name = runtime.name(of: subject)
+        if case .group = subject { return name }
+        return name.shortName
     }
 
     private func sendOrStop() {

@@ -325,6 +325,8 @@ struct STMessageMenuRequest: Decodable, Equatable, Sendable {
     var isSystem: Bool
     var isHidden: Bool
     var text: String
+    /// The text without its HTML.
+    var preview: String
 }
 
 /// Events the adapter posts. `type` selects the payload.
