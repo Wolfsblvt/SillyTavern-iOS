@@ -92,7 +92,7 @@ Many entries don't finish with the tap. These are the cases found in real extens
 | A file picker | Generate Caption, Embed file or image | The menu closes first, then the picker opens, because iOS can't present it over a closing sheet |
 | A drawer of SillyTavern | None of the six | Full SillyTavern, with that drawer open |
 
-The app waits up to 0.3 seconds to see which it is. A panel or popup that takes longer still comes up when it opens, and a window does for another three seconds. A submenu that takes longer is missed; full SillyTavern has it.
+The app waits up to 0.3 seconds to see which it is, then closes its sheet. A panel or popup that takes longer still comes up when it opens, and so does a menu, a window or a drawer within another three seconds. More entries in the wand menu itself count only in the first 0.3 seconds, since later ones need not belong to the button.
 
 ### The panel view
 

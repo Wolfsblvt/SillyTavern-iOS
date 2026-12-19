@@ -1342,6 +1342,9 @@
         if (turn === statusLineTurn) post('statusLines', { lines });
     }
 
+    /** Counts the taps on buttons and lines. What an earlier one opens late is not taken for the latest one's. */
+    let actionTurn = 0;
+
     /** Clicks a button or a status line and says what that opened. More buttons come back as rows for a submenu. */
     async function runAction({ key = null, line = null }) {
         const action = line === null ? listedActions.get(key) : { element: statusLineElement(line), label: ctx().statusLines?.list().find((x) => x.id === line)?.label };
@@ -1350,9 +1353,9 @@
             rows: new Set(listActions('wand').map((x) => x.element)), menus: floatingMenus(), windows: floatingWindows(), drawers: openDrawers(), popups: popupCount(), panels: shownPanels.length,
         };
         lastActionLabel = action.label;
-        const findWindow = () => floatingWindows().find((x) => !before.windows.includes(x));
+        const turn = ++actionTurn;
 
-        const findOpened = async () => {
+        const findOpened = async ({ late = false } = {}) => {
             if (heldFileInput) return { opens: 'files' };
             if (popupCount() > before.popups) return { opens: 'popup' };
             if (shownPanels.length > before.panels) return { opens: 'panel' };
@@ -1360,9 +1363,10 @@
             const menu = floatingMenus().find((x) => !before.menus.includes(x));
             const rows = menu
                 ? menuEntries(menu).map((element) => ({ element, label: element.textContent.trim().replace(/\s+/g, ' ') }))
-                : listActions('wand').filter((x) => !before.rows.has(x.element));
+                // Later on, a new row need not come from this button.
+                : late ? [] : listActions('wand').filter((x) => !before.rows.has(x.element));
             if (!rows.length) {
-                const opened = findWindow();
+                const opened = floatingWindows().find((x) => !before.windows.includes(x));
                 if (!opened) return null;
                 showAsPanel(opened);
                 return { opens: 'panel' };
@@ -1383,9 +1387,19 @@
             return { opens: 'nothing' };
         });
         if (opened.opens !== 'menu') await closeActionMenus({ all: true });
-        // Some windows load something first.
-        if (opened.opens === 'nothing') until(findWindow, 3000).then(() => { const late = findWindow(); if (late && isCompanion()) showAsPanel(late); });
+        if (opened.opens === 'nothing') reportLate(() => findOpened({ late: true }), turn).catch((error) => console.warn('[companion] a late menu failed', error));
         return opened;
+    }
+
+    /** Some menus and windows load something first. The app went back to the chat by then, so it is told about them. */
+    async function reportLate(find, turn) {
+        const chatId = ctx().getCurrentChatId();
+        for (const end = Date.now() + 3000; Date.now() < end;) {
+            await pause(50);
+            if (turn !== actionTurn || !isCompanion() || ctx().getCurrentChatId() !== chatId) return;
+            const opened = await find();
+            if (opened) return void post('actionOpened', opened);
+        }
     }
 
     /** Folds up the latest submenu, or all of them, in the page too. */

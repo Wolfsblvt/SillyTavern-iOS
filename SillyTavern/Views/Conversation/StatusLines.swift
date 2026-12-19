@@ -13,8 +13,6 @@ struct StatusLines: View {
     @State private var unfolded = false
     @State private var listHeight: CGFloat = 0
     @State private var isUsing = false
-    /// More buttons that using a line opened.
-    @State private var menu: STActionMenu?
 
     private var lines: [STStatusLine] { runtime.statusLines }
 
@@ -34,14 +32,6 @@ struct StatusLines: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: lines)
         .onChange(of: typing) { _, typing in
             if typing { unfolded = false }
-        }
-        .sheet(isPresented: Binding(get: { menu != nil }, set: { if !$0 { menu = nil } })) {
-            if let menu {
-                ActionSheet(opened: menu, title: menu.title, close: { self.menu = nil }) { _ in EmptyView() }
-                    .environment(runtime)
-                    .paletteStyled(palette)
-                    .presentationDetents([.medium, .large])
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("status-lines")
@@ -175,7 +165,7 @@ struct StatusLines: View {
             let result = await runtime.use(line)
             isUsing = false
             switch result?.opens {
-            case .menu: menu = result?.menu
+            case .menu: runtime.actionMenu = result?.menu
             case .files: await runtime.openHeldFilePicker()
             case .drawer: runtime.openFull()
             default: break

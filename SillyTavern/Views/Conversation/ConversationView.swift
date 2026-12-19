@@ -76,6 +76,14 @@ struct ConversationView: View {
                     .paletteStyled(palette)
             }
         }
+        .sheet(isPresented: actionMenuBinding) {
+            if let menu = runtime.actionMenu {
+                ActionSheet(opened: menu, title: menu.title, close: { runtime.actionMenu = nil }) { _ in EmptyView() }
+                    .environment(runtime)
+                    .paletteStyled(palette)
+                    .presentationDetents([.medium, .large])
+            }
+        }
         .onAppear {
             if !isOpen && runtime.requestedSubject != subject {
                 Task { await runtime.open(subject) }
@@ -150,6 +158,13 @@ struct ConversationView: View {
     private var personaQuestion: STPersonaAsk? {
         guard sheet == nil, let ask = runtime.personaAsk, ask.subject == subject, navigator.openChatSubject == subject else { return nil }
         return ask
+    }
+
+    private var actionMenuBinding: Binding<Bool> {
+        Binding(
+            get: { runtime.actionMenu != nil && navigator.openChatSubject == subject },
+            set: { if !$0 { runtime.actionMenu = nil } }
+        )
     }
 
     private var messageMenuBinding: Binding<Bool> {

@@ -421,6 +421,19 @@ final class ConnectedJourneyTests: XCTestCase {
         bar.buttons["Done"].tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back from the window.")
 
+        // A menu that loads first comes up by itself, once the sheet is gone.
+        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10))
+        app.swipeUp()
+        action("Test tools").tap()
+        XCTAssertTrue(action("Load a menu").waitForExistence(timeout: 10))
+        action("Load a menu").tap()
+        XCTAssertTrue(action("Loaded entry").waitForExistence(timeout: 10), "The menu that loads first did not come up. On screen: \(visibleText(app))")
+        action("Loaded entry").tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 20), "The loaded entry did not open its window. On screen: \(visibleText(app))")
+        bar.buttons["Done"].tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back from the loaded entry.")
+
         // What an extension keeps in view: one line below the header, which unfolds to all, and a tap there uses it.
         app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
         XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10))
