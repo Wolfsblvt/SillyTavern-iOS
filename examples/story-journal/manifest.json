@@ -1,0 +1,12 @@
+{
+    "display_name": "Story Journal",
+    "js": "index.js",
+    "css": "style.css",
+    "author": "SillyTavern for iOS",
+    "version": "1.0.0",
+    "homePage": "https://github.com/Wolfsblvt/SillyTavern-iOS/blob/main/docs/extension-guide.md",
+    "loading_order": 100,
+    "hooks": {
+        "activate": "activate"
+    }
+}
