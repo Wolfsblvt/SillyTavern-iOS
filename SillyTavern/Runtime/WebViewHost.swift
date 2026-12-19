@@ -37,16 +37,17 @@ final class WebViewContainer: UIView {
 
     fileprivate func adopt(_ view: WKWebView) {
         guard webView !== view || view.superview !== self else { return }
-        view.removeFromSuperview()
-        view.translatesAutoresizingMaskIntoConstraints = false
         addSubview(view)
-        NSLayoutConstraint.activate([
-            view.leadingAnchor.constraint(equalTo: leadingAnchor),
-            view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            view.topAnchor.constraint(equalTo: topAnchor),
-            view.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
         webView = view
+        setNeedsLayout()
+    }
+
+    /// The page fills its container, but keeps its size while the container has none. SwiftUI passes through that
+    /// when the device is turned, and the page would lay out the whole chat at no width and lose its place in it.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let webView, webView.superview === self, bounds.width > 0, bounds.height > 0, webView.frame != bounds else { return }
+        webView.frame = bounds
     }
 
     fileprivate func forget() {

@@ -288,6 +288,9 @@
         }
     }
 
+    /** How often writing was stopped. */
+    let stops = 0;
+
     async function send({ text, speaker }) {
         const c = ctx();
         if (c.isGenerating()) throw new Error('SillyTavern is still writing. Send again when it is done.');
@@ -327,10 +330,11 @@
                 ? 'SillyTavern has no connection to an AI. Connect one in full SillyTavern, then send again.'
                 : 'SillyTavern didn\'t take the message. It is still here to send again.');
         }
+        const stopsBefore = stops;
         sending.catch(async (error) => {
-            // The end of the chat says it if the reply failed, see onGenerationFailed.
+            // The end of the chat says it if the reply failed, see onGenerationFailed. A reply the user stopped ends with an error too.
             await new Promise((resolve) => setTimeout(resolve, 100));
-            if (!failure) post('notice', { text: String(error?.message ?? error) });
+            if (!failure && stops === stopsBefore) post('notice', { text: String(error?.message ?? error) });
         });
     }
 
@@ -683,34 +687,97 @@
         });
     }
 
+    /** Where the user is in the chat, as of the last scroll. Once the chat's size has changed it can't be read any more. */
+    let lastPlace = null;
+    /** Without a width, the chat is thousands of screens long and scrolls anywhere. */
+    let hadNoWidth = false;
+
+    const transcript = () => document.getElementById('chat');
+
+    /** Where the part of the chat begins that the native header doesn't cover. */
+    const visibleTop = () => transcript().getBoundingClientRect().top
+        + (isCompanion() ? parseFloat(document.documentElement.style.getPropertyValue('--st-companion-top')) || 0 : 0);
+
+    /** The end of the chat, or the paragraph and the message under the header and how much of them has scrolled past it. */
+    function readPlace() {
+        const chat = transcript();
+        const size = [chat.clientWidth, chat.clientHeight];
+        if (chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40) return { size, atEnd: true, marks: [] };
+        const top = visibleTop();
+        const firstVisible = (elements) => [...elements].find((element) => element.getBoundingClientRect().bottom > top);
+        const message = firstVisible(chat.querySelectorAll('.mes'));
+        const paragraph = message && firstVisible(message.querySelectorAll('.mes_text > *'));
+        const marks = [paragraph, message].filter(Boolean).map((element) => {
+            const box = element.getBoundingClientRect();
+            return { element, past: top - box.top, height: box.height };
+        });
+        return { size, atEnd: false, marks };
+    }
+
+    /** Between scrolls the chat can still grow, or another one opens, so it is read anew unless its size has changed. */
+    function notePlace() {
+        const { clientWidth, clientHeight } = transcript();
+        if (lastPlace && !clientWidth) {
+            hadNoWidth = true;
+        } else if (hadNoWidth) {
+            hadNoWidth = false;
+            returnTo(lastPlace);
+        } else if (!lastPlace || (lastPlace.size[0] === clientWidth && lastPlace.size[1] === clientHeight)) {
+            lastPlace = readPlace();
+        }
+        return lastPlace;
+    }
+
+    function returnTo(place) {
+        const chat = transcript();
+        if (place.atEnd) return void (chat.scrollTop = chat.scrollHeight);
+        // SillyTavern may have drawn the message again since.
+        const mark = place.marks.find(({ element }) => element.getClientRects().length);
+        if (!mark) return;
+        const box = mark.element.getBoundingClientRect();
+        // At another width or text size the same words are as far into the paragraph in proportion.
+        const past = mark.past > 0 ? mark.past * box.height / mark.height : mark.past;
+        chat.scrollTop += box.top + past - visibleTop();
+    }
+
     /**
      * Changes the page's layout without moving what is being read: the end of the chat stays in view if it
-     * was, and otherwise the first visible message stays where it is under the header.
+     * was, and otherwise what is right under the header stays there.
      */
     function keepReadingPosition(change) {
-        const chat = document.getElementById('chat');
+        const chat = transcript();
         if (!chat) return void change();
-        const visibleTop = () => chat.getBoundingClientRect().top
-            + (document.body.classList.contains('st-companion') ? parseFloat(document.documentElement.style.getPropertyValue('--st-companion-top')) || 0 : 0);
-        const atEnd = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
-        const top = visibleTop();
-        const reading = atEnd ? null : [...chat.querySelectorAll('.mes')].find((mes) => mes.getBoundingClientRect().bottom > top);
-        const offset = reading ? reading.getBoundingClientRect().top - top : 0;
+        const place = notePlace();
         const height = chat.offsetHeight;
-        const restore = () => {
-            if (atEnd) chat.scrollTop = chat.scrollHeight;
-            else if (reading) chat.scrollTop += reading.getBoundingClientRect().top - visibleTop() - offset;
-        };
         change();
-        restore();
+        returnTo(place);
         if (chat.offsetHeight === height) return;
         // SillyTavern moves the chat by any change of its height, in a resize observer that runs before the
         // next frame. Observers run in the order they were made, so this one has the last word in that frame.
         const observer = new ResizeObserver(() => {
             observer.disconnect();
-            restore();
+            returnTo(place);
         });
         observer.observe(chat);
+    }
+
+    /**
+     * Turning the device or resizing the window breaks every line anew. What was being read is still there after that.
+     * iOS turns the page in steps: the width changes, for a moment there is none, and then the height changes. By
+     * the height SillyTavern scrolls the chat itself, which must not pass for the user's scrolling.
+     */
+    function keepPlaceWhenSizeChanges() {
+        notePlace();
+        transcript().addEventListener('scroll', notePlace, { passive: true });
+        // Made after SillyTavern's own observer, so it has the last word here too.
+        new ResizeObserver(() => {
+            const { clientWidth, clientHeight } = transcript();
+            if (!clientWidth) return void (hadNoWidth = true);
+            // In full SillyTavern its own way applies when only the height changes, as by a longer message being typed.
+            if (isCompanion() || hadNoWidth || lastPlace.size[0] !== clientWidth) returnTo(lastPlace);
+            hadNoWidth = false;
+            lastPlace = readPlace();
+        }).observe(transcript());
     }
 
     // ---------- Messages ----------
@@ -1626,10 +1693,11 @@
         if (missing.length) return giveUp({ missing });
         const c = ctx();
         const types = c.eventTypes;
-        const pushChat = debounce(() => { showFailure(); post('chat', chatState()); }, 40);
+        const pushChat = debounce(() => { showFailure(); notePlace(); post('chat', chatState()); }, 40);
         c.eventSource.on(types.GENERATION_STARTED, (type, _options, dryRun) => {
             if (!dryRun && type !== 'quiet') failure = null;
         });
+        c.eventSource.on(types.GENERATION_STOPPED, () => { stops++; });
         if (types.GENERATION_FAILED) {
             c.eventSource.on(types.GROUP_MEMBER_DRAFTED, (index) => { draftedMember = ctx().characters[index]?.avatar ?? null; });
             c.eventSource.on(types.GENERATION_FAILED, (event) => { onGenerationFailed(event); pushChat(); });
@@ -1678,6 +1746,7 @@
         c.eventSource.on(types.BACKGROUND_CHANGED, (css) => post('background', { url: backgroundUrl(css) }));
         c.eventSource.on(types.CHAT_CHANGED, () => post('quickReplies', {}));
 
+        keepPlaceWhenSizeChanges();
         watchMessagePresses();
         watchSwipeGestures();
         watchPanels();
