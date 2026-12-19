@@ -375,12 +375,23 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back.")
 
         // A message's own text, not its date, and away from the bars, which lie over the page at its edges.
-        let height = app.frame.height
-        let message = app.webViews.staticTexts.allElementsBoundByIndex.first {
-            $0.label.count > 12 && $0.label.range(of: #"\d{4} \d"#, options: .regularExpression) == nil
-                && $0.frame.midY > height * 0.25 && $0.frame.midY < height * 0.7 && $0.isHittable
+        @MainActor func openMessageMenu() throws {
+            let height = app.frame.height
+            @MainActor func text() -> XCUIElement? {
+                app.webViews.staticTexts.allElementsBoundByIndex.first {
+                    $0.label.count > 12 && $0.label.range(of: #"\d{4} \d"#, options: .regularExpression) == nil
+                        && $0.frame.midY > height * 0.25 && $0.frame.midY < height * 0.7 && $0.isHittable
+                }
+            }
+            var message = text()
+            // A picture can fill the screen.
+            for _ in 0..<3 where message == nil {
+                app.webViews.firstMatch.swipeDown()
+                message = text()
+            }
+            try XCTUnwrap(message, "No message on screen.").press(forDuration: 1)
         }
-        try XCTUnwrap(message, "No message on screen.").press(forDuration: 1)
+        try openMessageMenu()
         XCTAssertTrue(action("Embed file or image").waitForExistence(timeout: 10), "No extension rows in the message menu. On screen: \(visibleText(app))")
         XCTAssertFalse(action("Copy").exists, "A button the app has itself is there twice.")
         keepScreenshot(app, "Message menu")
@@ -440,6 +451,25 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(bar.waitForExistence(timeout: 20), "The line did not open its window. On screen: \(visibleText(app))")
         bar.buttons["Done"].tap()
         XCTAssertTrue(folded.waitForExistence(timeout: 10), "The line did not come back with the chat.")
+
+        // The example of the guide for extension authors: a button on a message, a question the app draws, a line
+        // below the header, and a popup of the page.
+        try openMessageMenu()
+        XCTAssertTrue(action("Add to journal").waitForExistence(timeout: 10), "The example's button is missing. On screen: \(visibleText(app))")
+        action("Add to journal").tap()
+        let question = app.descendants(matching: .any).matching(identifier: "popup-field").firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "The app did not draw the example's question. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Example question")
+        app.buttons.matching(NSPredicate(format: "identifier == 'popup-button' AND label == 'Save'")).firstMatch.tap()
+        let three = app.buttons["Test task: Fill the lamp, and 2 more"]
+        XCTAssertTrue(three.waitForExistence(timeout: 10), "The note is not in view. On screen: \(visibleText(app))")
+        waitUntil(three, "isHittable == true", timeout: 10)
+        three.tap()
+        let note = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Story Journal: '")).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "The note has no line. On screen: \(visibleText(app))")
+        note.tap()
+        XCTAssertTrue(app.webViews.buttons["Remove note"].waitForExistence(timeout: 10), "The notes did not open. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Example notes")
     }
 
     /// Personas: Kestrel has two connected, so SillyTavern asks which one, and the app puts the question.

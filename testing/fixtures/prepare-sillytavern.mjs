@@ -4,7 +4,7 @@
 //
 // Usage: node testing/fixtures/prepare-sillytavern.mjs <SillyTavern checkout> [mock model URL]
 import { copyFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const root = process.argv[2];
 const mockUrl = process.argv[3] ?? 'http://127.0.0.1:8124/v1';
@@ -55,6 +55,8 @@ for (const avatar of Object.keys(personas)) {
     index.push({ filename: avatar, type: 'avatar' });
 }
 writeFileSync(join(content, 'index.json'), JSON.stringify(index, null, 4));
-// An extension that adds its interface to the page by hand.
-cpSync(join(import.meta.dirname, 'test-extension'), join(root, 'public', 'scripts', 'extensions', 'third-party', 'test-extension'), { recursive: true });
-console.log(`Prepared ${file}: no first-run prompt, Chat Completion on ${mockUrl}, fallback expression joy, two personas for Kestrel, test extension`);
+// An extension that adds its interface to the page by hand, and the guide's example, which uses SillyTavern's calls.
+for (const source of [join(import.meta.dirname, 'test-extension'), join(import.meta.dirname, '..', '..', 'examples', 'story-journal')]) {
+    cpSync(source, join(root, 'public', 'scripts', 'extensions', 'third-party', basename(source)), { recursive: true });
+}
+console.log(`Prepared ${file}: no first-run prompt, Chat Completion on ${mockUrl}, fallback expression joy, two personas for Kestrel, test extension, Story Journal`);
