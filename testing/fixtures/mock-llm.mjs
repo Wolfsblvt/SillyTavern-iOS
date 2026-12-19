@@ -74,13 +74,23 @@ const groupLines = [
     '*Ilse draws her hood back and listens, head tilted.* "The bell is on the east side. And it is not ringing in time with the wind."',
 ];
 
+/** A message with these words is answered late, long after iOS has suspended an app in the background. */
+const SLOW = /take your time/;
+const SLOW_MS = 100_000;
+
 let counter = 0;
+
+function lastUserText({ messages }) {
+    const last = Array.isArray(messages) ? messages.filter(m => m.role === 'user').at(-1) : null;
+    return (last?.content ?? '').toString().toLowerCase();
+}
 
 function pickReply(body) {
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const all = messages.map(m => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n');
-    const last = (messages.filter(m => m.role === 'user').at(-1)?.content ?? '').toString().toLowerCase();
+    const last = lastUserText(body);
     counter++;
+    if (SLOW.test(last)) return 'Well. That was worth the wait.';
     if (/status|report|scan/.test(last) || /KESTREL|Juniper/.test(all) && counter % 2 === 0) return shipStatus(counter);
     if (/Juniper/.test(all)) return 'I ran the numbers twice, Captain. The second time was purely to enjoy being right. We have fuel for the jump, air for nine days, and coffee for *two*, which I am told is the real emergency.';
     if (/Quill/.test(all) || /table|explain|code/.test(last)) return lecture;
@@ -105,15 +115,16 @@ const server = http.createServer(async (req, res) => {
         try { body = JSON.parse(raw); } catch { /* keep empty */ }
         const reply = pickReply(body);
         const id = `chatcmpl-mock-${Date.now()}`;
+        const pause = SLOW.test(lastUserText(body)) ? SLOW_MS : 0;
         if (!body.stream) {
-            await sleep(600);
+            await sleep(600 + pause);
             res.writeHead(200, { 'Content-Type': 'application/json' });
             return res.end(JSON.stringify({ id, object: 'chat.completion', model: 'mock-storyteller-1', choices: [{ index: 0, message: { role: 'assistant', content: reply }, finish_reason: 'stop' }], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } }));
         }
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
         let closed = false;
         res.on('close', () => { closed = true; });
-        await sleep(500);
+        await sleep(500 + pause);
         for (const token of tokenize(reply)) {
             if (closed) return;
             res.write(`data: ${JSON.stringify({ id, object: 'chat.completion.chunk', model: 'mock-storyteller-1', choices: [{ index: 0, delta: { content: token }, finish_reason: null }] })}\n\n`);

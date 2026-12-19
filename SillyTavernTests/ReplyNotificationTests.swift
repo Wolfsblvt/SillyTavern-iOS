@@ -1,0 +1,77 @@
+import Foundation
+import Testing
+@testable import SillyTavern
+
+/// Waiting for a reply through iOS, and what the app says once it is there.
+@MainActor
+struct ReplyNotificationTests {
+    private let server = URL(string: "http://192.0.2.7:8000/tavern")!
+
+    private func pending(_ json: String) throws -> STPendingReplies {
+        try JSONDecoder().decode(STPendingReplies.self, from: Data(json.utf8))
+    }
+
+    private func ticket(group: Bool = false) throws -> ReplyTicket {
+        let json = #"{"replies":[{"id":"reply-1","chatId":"Tomo - 1","groupId":\#(group ? #""7""# : "null"),"avatar":"Tomo.png","kind":"reply","date":1}],"headers":{"X-CSRF-Token":"abc"}}"#
+        let reply = try #require(try pending(json).replies.first)
+        return ReplyTicket(reply, server: UUID(), speaker: "Tomo", group: group ? "Late Night Crew" : nil)
+    }
+
+    private func cookie(_ name: String, domain: String, path: String = "/", secure: Bool = false) throws -> HTTPCookie {
+        var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: "1", .domain: domain, .path: path]
+        if secure { properties[.secure] = "TRUE" }
+        return try #require(HTTPCookie(properties: properties))
+    }
+
+    @Test func asksTheServerForTheWholeReply() throws {
+        let item = try ReplyRequest(ticket: ticket(), server: server, headers: ["X-CSRF-Token": "abc"], cookies: [
+            cookie("session", domain: "192.0.2.7"),
+            cookie("elsewhere", domain: "192.0.2.8"),
+            cookie("secure", domain: "192.0.2.7", secure: true),
+            cookie("otherPath", domain: "192.0.2.7", path: "/tav"),
+        ])
+        #expect(item.request.url?.absoluteString == "http://192.0.2.7:8000/tavern/api/resumable/attach")
+        #expect(item.request.httpMethod == "POST")
+        #expect(item.request.value(forHTTPHeaderField: "X-CSRF-Token") == "abc")
+        #expect(item.request.value(forHTTPHeaderField: "Cookie") == "session=1")
+        let sent = try #require(item.request.httpBody)
+        let body = try #require(try JSONSerialization.jsonObject(with: sent) as? [String: Any])
+        #expect(body["id"] as? String == "reply-1")
+        #expect(body["offset"] as? Int == 0)
+    }
+
+    @Test func tellsARepliesEndFromAnAnswerAboutSomethingElse() {
+        func outcome(_ status: Int, isReply: Bool = true, _ body: String) -> ReplyOutcome? {
+            ReplyOutcome(status: status, isReply: isReply, body: Data(body.utf8))
+        }
+        #expect(outcome(200, "data: {\"choices\":[]}\n\ndata: [DONE]\n\n") == .ready)
+        #expect(outcome(200, #"{"choices":[{"message":{"content":"Hi"}}]}"#) == .ready)
+        #expect(outcome(200, #"{"choices":[],"error":false}"#) == .ready)
+        #expect(outcome(200, #"{"error":true}"#) == .failed)
+        #expect(outcome(200, #"{"error":{"message":"No credits"}}"#) == .failed)
+        #expect(outcome(502, "Bad Gateway") == .failed)
+        // The page has the reply already, or the session is over.
+        #expect(outcome(404, isReply: false, "Not Found") == nil)
+        #expect(outcome(403, isReply: false, "Forbidden") == nil)
+    }
+
+    @Test func saysWhoRepliedButNotWhat() throws {
+        let ticket = try ticket(group: true)
+        let content = try #require(ReplyNotifications.content(for: ticket, .ready))
+        #expect(content.title == "Tomo")
+        #expect(content.subtitle == "Late Night Crew")
+        #expect(content.body == "The reply is ready.")
+        let opened = try #require(ReplyNotifications.ticket(in: content))
+        #expect(opened == ticket)
+        #expect(opened.subject == .group("7"))
+        #expect(opened.chatId == "Tomo - 1")
+    }
+
+    @Test func staysQuietAboutWhatTheUserTurnedOff() throws {
+        var ticket = try ticket()
+        ticket.announcesFailure = false
+        #expect(ReplyNotifications.content(for: ticket, .failed) == nil)
+        #expect(ReplyNotifications.content(for: ticket, .ready) != nil)
+        #expect(ticket.subject == .character("Tomo.png"))
+    }
+}

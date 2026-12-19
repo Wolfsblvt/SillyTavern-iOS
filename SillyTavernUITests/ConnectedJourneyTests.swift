@@ -301,6 +301,83 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Persona for now")
     }
 
+    /// A reply that takes longer than iOS lets the app run in the background: iOS waits for it, the app says that
+    /// it's ready, and the notification opens the chat with the whole reply.
+    @MainActor
+    func testReplyNotification() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        executionTimeAllowance = 540
+        let app = XCUIApplication()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear. On screen: \(visibleText(app))")
+        row.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+        composer.tap()
+        // The mock model answers this one after 100 seconds.
+        composer.typeText("Take your time.")
+        app.buttons["send"].tap()
+        waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
+
+        // Back from the first time away during a reply, the app asks for permission.
+        leave(app)
+        app.activate()
+        let allow = springboard.buttons["Allow"]
+        XCTAssertTrue(allow.waitForExistence(timeout: 30), "The app did not ask to send notifications.")
+        allow.tap()
+        waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 10)
+
+        leave(app)
+        let words = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The reply is ready.")).firstMatch
+        var banner = words.waitForExistence(timeout: 150)
+        if !banner {
+            // A busy runner can miss the few seconds it shows. It is still in Notification Center.
+            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0))
+            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8)))
+            banner = words.waitForExistence(timeout: 20)
+        }
+        XCTAssertTrue(banner, "No notification said that the reply is ready.")
+        words.tap()
+
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 90), "The reply is not in the chat. On screen: \(visibleText(app))")
+        waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
+        keepScreenshot(app, "Reply after a notification")
+    }
+
+    /// The ways out of the app, best first. The iPhone Duo's simulator ignores the Home button, and opening
+    /// another app leaves this one just the same. What doesn't work is dropped, so it costs time only once.
+    private enum Exit: String { case homeButton, homeScreen, settingsApp }
+    private var exits: [Exit] = [.homeButton, .homeScreen, .settingsApp]
+
+    @MainActor
+    private func leave(_ app: XCUIApplication) {
+        let left = NSPredicate { app, _ in
+            let state = (app as? XCUIApplication)?.state
+            return state == .runningBackground || state == .runningBackgroundSuspended
+        }
+        while let exit = exits.first {
+            switch exit {
+            case .homeButton: XCUIDevice.shared.press(.home)
+            case .homeScreen: XCUIApplication(bundleIdentifier: "com.apple.springboard").activate()
+            case .settingsApp: XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+            }
+            if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: left, object: app)], timeout: 10) == .completed {
+                print("Left the app by \(exit.rawValue)")
+                return
+            }
+            exits.removeFirst()
+        }
+        XCTFail("Nothing left the app. Its state is \(app.state.rawValue) (1 not running, 2 suspended, 3 background, 4 foreground).")
+    }
+
     /// Text inside the SillyTavern page containing any of the given snippets.
     @MainActor
     private func webText(_ app: XCUIApplication, _ snippets: [String]) -> XCUIElement {

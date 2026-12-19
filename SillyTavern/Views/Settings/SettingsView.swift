@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The app's settings. Everything else lives in SillyTavern and is one tap away.
 struct SettingsView: View {
@@ -80,6 +81,8 @@ private struct SettingsPage: View {
                 .buttonStyle(.plain)
             }
 
+            NotificationRows()
+
             RowGroup(title: "SillyTavern") {
                 SillyTavernRow(title: "Open full SillyTavern", systemImage: "globe", panel: nil)
                 SillyTavernRow(title: "User settings", systemImage: "gearshape", panel: "User Settings")
@@ -115,6 +118,32 @@ private struct SettingsPage: View {
         case .rounded: "Rounded"
         }
     }
+}
+
+private struct NotificationRows: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.openURL) private var openURL
+    private let notifications = ReplyNotifications.shared
+
+    var body: some View {
+        @Bindable var settings = settings
+        RowGroup(title: "Notifications") {
+            ToggleRow(title: "Reply finished", subtitle: "When you’ve left the app", isOn: $settings.notifyReplies)
+            ToggleRow(title: "Generation failed", subtitle: "When you’ve left the app", isOn: $settings.notifyFailures)
+            if wanted && notifications.permission == .denied {
+                RowButton(title: "Turned off in iOS Settings. Change", systemImage: "bell.slash", tinted: true) {
+                    if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                }
+            } else if wanted && notifications.permission == .notDetermined {
+                RowButton(title: "Allow notifications", systemImage: "bell", tinted: true) {
+                    Task { await notifications.askForPermission() }
+                }
+            }
+        }
+        .task { await notifications.refreshPermission() }
+    }
+
+    private var wanted: Bool { settings.notifyReplies || settings.notifyFailures }
 }
 
 private struct PersonaSettingsPage: View {
