@@ -52,10 +52,11 @@ struct NavigationAndSettingsTests {
         let reloaded = AppSettings(defaults: defaults)
         #expect(reloaded.look == .system)
         #expect(reloaded.notifyReplies && !reloaded.notifyFailures)
-        let options = reloaded.pageOptions(dark: true)
+        let options = reloaded.pageOptions(dark: true, textSize: 22)
         #expect(options["look"] as? String == "system")
         #expect(options["dark"] as? Bool == true)
         #expect(options["avatars"] as? Bool == true)
         #expect(options["dragSwipe"] as? Bool == false)
+        #expect(options["textSize"] as? Double == 22)
     }
 }

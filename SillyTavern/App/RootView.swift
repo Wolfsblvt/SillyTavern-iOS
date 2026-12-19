@@ -49,6 +49,7 @@ private struct ConnectedRoot: View {
     @Environment(Navigator.self) private var navigator
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
+    @ScaledMetric(relativeTo: .body) private var messageTextSize = Palette.TextStyle.message.size
 
     var body: some View {
         ZStack {
@@ -110,7 +111,7 @@ private struct ConnectedRoot: View {
             Text(request.failedBefore ? "That user name or password didn't work. Try again." : "This SillyTavern server asks for a user name and password.")
         }
         .task(id: optionsKey) {
-            runtime.pageOptions = model.settings.pageOptions(dark: palette.dark)
+            runtime.pageOptions = model.settings.pageOptions(dark: palette.dark, textSize: messageTextSize)
         }
         .onChange(of: sizeClass, initial: true) { _, size in
             navigator.wide = size == .regular
@@ -175,7 +176,7 @@ private struct ConnectedRoot: View {
 
     private var optionsKey: String {
         let s = model.settings
-        return "\(s.look.rawValue)|\(palette.dark)|\(s.avatarsOnEveryMessage)|\(s.colourQuotes)|\(s.dragToSwipe)|\(runtime.phase == .ready)"
+        return "\(s.look.rawValue)|\(palette.dark)|\(s.avatarsOnEveryMessage)|\(s.colourQuotes)|\(s.dragToSwipe)|\(messageTextSize)|\(runtime.phase == .ready)"
     }
 }
 

@@ -23,6 +23,20 @@ body.st-companion #chat .last_mes .mes_block .swipeRightBlock {
 }
 
 /*
+ * The text follows the size the user set in iOS instead of SillyTavern's font scale, which is made for a desktop.
+ * SillyTavern measures nearly all its text by this size, so popups and panels follow too.
+ */
+body.st-companion {
+    --mainFontSize: var(--st-companion-text-size, 16px);
+}
+
+/* SillyTavern adds a fixed 8px between lines, which is too tight for large text. */
+body.st-companion #chat .mes_text,
+body.st-companion #chat .mes_reasoning {
+    line-height: 1.5;
+}
+
+/*
  * SillyTavern's composer is out of sight, but keeps its layout. WebKit reports outdated styles for what is inside
  * display: none. SillyTavern asks for its Stop button's style to tell that a generation ended, so without a layout
  * GENERATION_ENDED never reached the extensions. The same goes for bars that extensions put above the chat, as they

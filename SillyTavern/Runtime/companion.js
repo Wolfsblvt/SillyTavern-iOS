@@ -789,6 +789,7 @@
         // Full SillyTavern takes over an open question with its own popup.
         if (!companion && personaAsk) settlePersonaAsk(undefined);
         keepReadingPosition(() => {
+            if (options.textSize > 0) document.documentElement.style.setProperty('--st-companion-text-size', `${options.textSize}px`);
             document.body.classList.toggle('st-companion', companion);
             document.body.classList.toggle('st-companion-full', !companion);
             document.body.classList.toggle('st-companion-avatars', !!options.avatars);
