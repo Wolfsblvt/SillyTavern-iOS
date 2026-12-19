@@ -1,0 +1,19 @@
+.story_journal > div {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--SmartThemeBorderColor);
+    text-align: start;
+}
+
+.story_journal span {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+/* Large enough for a finger. */
+.story_journal .menu_button {
+    min-width: 44px;
+    min-height: 44px;
+}
