@@ -1,8 +1,10 @@
 import Foundation
+import Network
 import Testing
 @testable import SillyTavern
 
 /// Waiting for a reply through iOS, and what the app says once it is there.
+@Suite(.serialized)
 @MainActor
 struct ReplyNotificationTests {
     private let server = URL(string: "http://192.0.2.7:8000/tavern")!
@@ -24,7 +26,7 @@ struct ReplyNotificationTests {
     }
 
     @Test func asksTheServerForTheWholeReply() throws {
-        let item = try ReplyRequest(ticket: ticket(), server: server, headers: ["X-CSRF-Token": "abc"], cookies: [
+        let item = try ReplyRequest(ticket: ticket(), server: server, headers: ["X-CSRF-Token": "abc", "cookie": "page=1"], cookies: [
             cookie("session", domain: "192.0.2.7"),
             cookie("elsewhere", domain: "192.0.2.8"),
             cookie("secure", domain: "192.0.2.7", secure: true),
@@ -33,7 +35,9 @@ struct ReplyNotificationTests {
         #expect(item.request.url?.absoluteString == "http://192.0.2.7:8000/tavern/api/resumable/attach")
         #expect(item.request.httpMethod == "POST")
         #expect(item.request.value(forHTTPHeaderField: "X-CSRF-Token") == "abc")
-        #expect(item.request.value(forHTTPHeaderField: "Cookie") == "session=1")
+        #expect(item.cookies.map(\.name) == ["session"])
+        // As a header, iOS would pass them on to wherever the server redirects.
+        #expect(item.request.value(forHTTPHeaderField: "Cookie") == nil)
         let sent = try #require(item.request.httpBody)
         let body = try #require(try JSONSerialization.jsonObject(with: sent) as? [String: Any])
         #expect(body["id"] as? String == "reply-1")
@@ -50,6 +54,22 @@ struct ReplyNotificationTests {
         #expect(outcome(200, #"{"error":true}"#) == .failed)
         #expect(outcome(200, #"{"error":{"message":"No credits"}}"#) == .failed)
         #expect(outcome(502, "Bad Gateway") == .failed)
+        // An error in the middle of a stream ends the reply, as in the page.
+        #expect(outcome(200, """
+        data: {"type":"message_start","message":{"id":"not an error"}}
+
+        data: {"choices":[{"delta":{"content":"The lamp went"}}]}
+
+        data: {"error":{"message":"Provider disconnected."}}
+
+
+        """) == .failed)
+        #expect(outcome(200, "data: {\"choices\":[{\"delta\":{\"content\":\"an \\\"error\\\"\"}}],\"error\":null}\r\n\r\ndata: [DONE]\r\n\r\n") == .ready)
+        // Nobody can tell how these ended.
+        #expect(outcome(200, "data: {\"detail\":\"Model not loaded\"}\n\n") == nil)
+        #expect(outcome(200, "") == nil)
+        #expect(ReplyOutcome(status: 200, isReply: true, body: nil) == nil)
+        #expect(ReplyOutcome(status: 500, isReply: true, body: nil) == .failed)
         // The page has the reply already, or the session is over.
         #expect(outcome(404, isReply: false, "Not Found") == nil)
         #expect(outcome(403, isReply: false, "Forbidden") == nil)
@@ -94,6 +114,63 @@ struct ReplyNotificationTests {
         #expect(!UnreadReplies(defaults: defaults).contains(thread, on: home))
     }
 
+    @Test func marksEveryChatOnItsOwn() throws {
+        let defaults = try #require(UserDefaults(suiteName: "UnreadRepliesTests-\(UUID().uuidString)"))
+        let unread = UnreadReplies(defaults: defaults)
+        let home = UUID(), tomo = STSubject.character("Tomo.png")
+        let first = STThread(subject: tomo, chatId: "Tomo - 1"), second = STThread(subject: tomo, chatId: "Tomo - 2")
+        unread.mark(first, on: home)
+        unread.mark(second, on: home)
+        unread.mark(second, on: home)
+        unread.clear(second, on: home)
+        #expect(unread.contains(first, on: home))
+        #expect(!unread.contains(second, on: home))
+        #expect(UnreadReplies(defaults: defaults).contains(tomo, on: home))
+        #expect(!unread.contains(.group("Tomo.png"), on: home))
+        // A chat that was deleted or renamed elsewhere.
+        unread.keep(only: ["Tomo - 1", "Tomo - 2"], of: tomo, on: home)
+        #expect(unread.contains(tomo, on: home))
+        unread.keep(only: ["Tomo - 2"], of: tomo, on: home)
+        #expect(!unread.contains(tomo, on: home))
+    }
+
+    @Test func staysQuietAfterSigningOut() throws {
+        let waiter = ReplyWaiter(identifier: "ReplyNotificationTests-\(UUID().uuidString)")
+        var ends: [ReplyOutcome] = [], answers = 0
+        waiter.onEnd = { _, outcome in ends.append(outcome) }
+        waiter.onAnswer = { answers += 1 }
+        let ticket = try ticket()
+        waiter.finish(ticket, isReply: true, .ready)
+        // The page has to look for itself how this one ended.
+        waiter.finish(ticket, isReply: true, nil)
+        waiter.finish(ticket, isReply: false, nil)
+        #expect(ends == [.ready])
+        #expect(answers == 2)
+        waiter.dismiss(ticket.server)
+        waiter.finish(ticket, isReply: true, .ready)
+        #expect(ends == [.ready])
+    }
+
+    @Test(.timeLimit(.minutes(2))) func keepsTheSignInFromAnotherHost() async throws {
+        // Two servers on one machine, the second reached by another name.
+        let elsewhere = try await TestServer { _ in "HTTP/1.1 200 OK\r\n\(ReplyRequest.answerHeader): reply-1\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok" }
+        let target = "http://localhost:\(elsewhere.port)/"
+        let home = try await TestServer { _ in "HTTP/1.1 307 Temporary Redirect\r\nLocation: \(target)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" }
+        let waiter = ReplyWaiter(identifier: "ReplyNotificationTests-\(UUID().uuidString)")
+        let request = try ReplyRequest(ticket: ticket(), server: #require(URL(string: "http://127.0.0.1:\(home.port)")), headers: ["X-CSRF-Token": "abc"], cookies: [
+            cookie("session", domain: "127.0.0.1"),
+        ])
+        await withCheckedContinuation { (answered: CheckedContinuation<Void, Never>) in
+            waiter.onAnswer = { waiter.onAnswer = nil; answered.resume() }
+            waiter.wait(for: [request])
+        }
+        let first = try #require(home.requests.first), second = try #require(elsewhere.requests.first)
+        #expect(first.lowercased().contains("cookie: session=1"))
+        #expect(!second.lowercased().contains("cookie:"))
+        waiter.stop()
+        #expect(HTTPCookieStorage.shared.cookies?.isEmpty != false)
+    }
+
     @Test func tellsNewMessagesFromTheUsersOwnChanges() {
         func chat(_ index: Int, isUser: Bool = false, swipes: Int = 1, greeting: Bool = false, chatId: String = "Tomo - 1") -> STChatState {
             var state = STChatState.none
@@ -118,5 +195,51 @@ struct ReplyNotificationTests {
         #expect(ReplyNotifications.content(for: ticket, .failed) == nil)
         #expect(ReplyNotifications.content(for: ticket, .ready) != nil)
         #expect(ticket.subject == .character("Tomo.png"))
+    }
+}
+
+/// Answers every request the same way and keeps what it was asked.
+private final class TestServer: @unchecked Sendable {
+    private let listener: NWListener
+    private let answer: @Sendable (String) -> String
+    private let lock = NSLock()
+    private var received: [String] = []
+
+    var port: UInt16 { listener.port?.rawValue ?? 0 }
+    var requests: [String] { lock.withLock { received } }
+
+    init(answer: @escaping @Sendable (String) -> String) async throws {
+        self.answer = answer
+        listener = try NWListener(using: .tcp, on: .any)
+        listener.newConnectionHandler = { [weak self] connection in
+            connection.start(queue: .global())
+            self?.read(connection, "")
+        }
+        let listener = listener
+        await withCheckedContinuation { (ready: CheckedContinuation<Void, Never>) in
+            listener.stateUpdateHandler = { state in
+                guard case .ready = state else { return }
+                listener.stateUpdateHandler = nil
+                ready.resume()
+            }
+            listener.start(queue: .global())
+        }
+    }
+
+    deinit { listener.cancel() }
+
+    private func read(_ connection: NWConnection, _ before: String) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, ended, error in
+            let text = before + String(decoding: data ?? Data(), as: UTF8.self)
+            let parts = text.components(separatedBy: "\r\n\r\n")
+            let length = parts[0].components(separatedBy: "\r\n").first { $0.lowercased().hasPrefix("content-length:") }
+                .flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
+            guard parts.count > 1, parts[1].utf8.count >= length else {
+                if !ended && error == nil { self.read(connection, text) }
+                return
+            }
+            self.lock.withLock { self.received.append(text) }
+            connection.send(content: Data(self.answer(text).utf8), completion: .contentProcessed { _ in connection.cancel() })
+        }
     }
 }

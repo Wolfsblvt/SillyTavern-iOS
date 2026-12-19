@@ -70,39 +70,62 @@ struct ReplyRequest: Sendable {
 
     var ticket: ReplyTicket
     var request: URLRequest
+    /// The page's sign-in with the server. Not a header of the request: iOS would hand that on to wherever
+    /// the server redirects, and it follows redirects of background downloads without asking.
+    var cookies: [HTTPCookie]
 
     init(ticket: ReplyTicket, server: URL, headers: [String: String], cookies: [HTTPCookie]) {
         self.ticket = ticket
         let url = server.appending(path: "api/resumable/attach")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+        for (name, value) in headers where name.lowercased() != "cookie" { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // The cookies go with this one request. The system's shared cookie jar would mix servers on one host.
-        request.httpShouldHandleCookies = false
-        for (name, value) in HTTPCookie.requestHeaderFields(with: cookies.filter { $0.belongs(to: url) }) {
-            request.setValue(value, forHTTPHeaderField: name)
-        }
         request.httpBody = try? JSONSerialization.data(withJSONObject: ["id": ticket.replyId, "offset": 0])
         self.request = request
+        self.cookies = cookies.filter { $0.belongs(to: url) }
     }
 }
 
 enum ReplyOutcome: Equatable, Sendable {
     case ready, failed
 
-    /// Reads the server's answer. Nil if it says nothing about the reply, such as when the page already has it.
-    init?(status: Int, isReply: Bool, body: Data) {
+    /// Reads the server's answer as the page does. Nil if it doesn't settle how the reply ended, such as when the page
+    /// already has it or the answer can't be read. Then the app says nothing, and the chat shows it.
+    init?(status: Int, isReply: Bool, body: Data?) {
         guard isReply else { return nil }
-        // SillyTavern reports many failures of the AI service as an ordinary answer with an error in it.
-        self = status >= 400 || Self.hasError(body) ? .failed : .ready
+        if status >= 400 { self = .failed; return }
+        guard let body, !body.isEmpty else { return nil }
+        self = .ready
+        // SillyTavern reports many failures of the AI service as an ordinary answer with an error in it, or as an error
+        // in the middle of a stream.
+        for message in body.first == UInt8(ascii: "{") ? [body] : Self.events(in: body) {
+            guard let answer = (try? JSONSerialization.jsonObject(with: message)) as? [String: Any] else { continue }
+            if Self.says(answer["error"]) { self = .failed; return }
+            // An error for a text completion, and a mere note for a chat completion.
+            if answer["message"] is String || answer["detail"] is String { return nil }
+        }
     }
 
-    private static func hasError(_ body: Data) -> Bool {
-        guard body.first == UInt8(ascii: "{"),
-              let answer = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any],
-              let error = answer["error"], !(error is NSNull) else { return false }
-        return (error as? Bool) ?? true
+    /// The messages of an event stream that could be about an error, up to its end mark.
+    private static func events(in stream: Data) -> [Data] {
+        var events: [Data] = []
+        for line in stream.split(whereSeparator: { $0 == UInt8(ascii: "\n") || $0 == UInt8(ascii: "\r") }) where line.starts(with: Data("data:".utf8)) {
+            let message = line.dropFirst(5).drop { $0 == UInt8(ascii: " ") }
+            if message.elementsEqual(Data("[DONE]".utf8)) { break }
+            if ["\"error\"", "\"message\"", "\"detail\""].contains(where: { message.range(of: Data($0.utf8)) != nil }) { events.append(Data(message)) }
+        }
+        return events
+    }
+
+    /// Whether JavaScript would take the value for a yes.
+    private static func says(_ value: Any?) -> Bool {
+        switch value {
+        case nil, is NSNull: false
+        case let text as String: !text.isEmpty
+        case let number as NSNumber: number.boolValue
+        default: true
+        }
     }
 }
 

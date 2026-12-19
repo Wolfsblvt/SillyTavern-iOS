@@ -304,7 +304,9 @@ private struct PopupCard: View {
     private func answer(_ button: STPopup.Button) {
         answering = true
         Task {
-            await runtime.answerPopup(popup.id, button: button.key, values: values)
+            // Inputs that went away while the popup was open aren't part of the answer.
+            let shown = Set(content.fields.map(\.key))
+            await runtime.answerPopup(popup.id, button: button.key, values: values.filter { shown.contains($0.key) })
             // Still here: the popup refused, or the button does something else than closing it.
             answering = false
         }
