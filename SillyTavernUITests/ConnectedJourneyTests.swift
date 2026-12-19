@@ -142,6 +142,10 @@ final class ConnectedJourneyTests: XCTestCase {
         let last = try XCTUnwrap(try messageTimes(app).last, "The long chat shows no messages. On screen: \(visibleText(app))").label
         try turn(app, .landscapeLeft)
         keepScreenshot(app, "Turned, the end")
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "stage").firstMatch.exists, "The character is not beside the chat.")
+            XCTAssertTrue(app.buttons["Hide the chat list"].exists, "The chat list can't be hidden.")
+        }
         try assertShown(last, app, above: composer, "The end of the chat is out of view after turning the device.")
         try turn(app, .portrait)
         try assertShown(last, app, above: composer, "The end of the chat is out of view after turning the device back.")
@@ -185,6 +189,25 @@ final class ConnectedJourneyTests: XCTestCase {
         waitForFrame(app, "The app did not move to the inner display") { $0.width > $0.height && $0.width > folded.width }
         keepScreenshot(app, "Duo open")
         try assertShown(last, app, above: composer, "The end of the chat is out of view after opening the Duo.")
+        // An open book: the character up to the fold, and the chat from there.
+        let middle = app.windows.firstMatch.frame.midX
+        let stage = app.descendants(matching: .any).matching(identifier: "stage").firstMatch
+        XCTAssertTrue(stage.waitForExistence(timeout: 10), "The character is not beside the chat.")
+        XCTAssertEqual(stage.frame.maxX, middle, accuracy: 2, "The character does not end at the fold.")
+        XCTAssertEqual(app.webViews.firstMatch.frame.minX, middle, accuracy: 2, "The chat does not begin at the fold.")
+        app.buttons["Show the chat list"].tap()
+        let list = app.textFields["Search chats"].firstMatch
+        XCTAssertTrue(list.waitForExistence(timeout: 10), "The chat list did not take the character's place.")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(stage.exists, "The character stayed beside the chat list.")
+        keepScreenshot(app, "Duo open, chat list")
+        app.buttons["Wider text"].tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertLessThan(app.webViews.firstMatch.frame.minX, 100, "The chat did not take the whole width.")
+        keepScreenshot(app, "Duo open, wider text")
+        try assertShown(last, app, above: composer, "The end of the chat is out of view after changing what stands beside it.")
+        app.buttons["Show the character"].tap()
+        XCTAssertTrue(stage.waitForExistence(timeout: 10), "The character did not come back.")
 
         try pose(held: "landscape-left")
         waitForFrame(app, "The app did not turn on the inner display") { $0.height > $0.width && $0.width > folded.width }
@@ -437,7 +460,8 @@ final class ConnectedJourneyTests: XCTestCase {
 
         let stage = app.descendants(matching: .any).matching(identifier: "stage").firstMatch
         if !stage.waitForExistence(timeout: 3) {
-            app.buttons["Show or hide the character stage"].tap()
+            // Beside the chat where there is room, above it on a phone.
+            app.buttons.matching(NSPredicate(format: "label IN {'Show the character', 'Show or hide the character stage'}")).firstMatch.tap()
         }
         XCTAssertTrue(stage.waitForExistence(timeout: 10), "The character stage did not open.")
         waitUntil(stage, "label CONTAINS 'joy'", timeout: 30)

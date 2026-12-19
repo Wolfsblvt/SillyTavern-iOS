@@ -23,12 +23,23 @@ struct ConversationView: View {
     @State private var pageFrame: CGRect = .zero
     @State private var headerBottom: CGFloat = 0
     @State private var dockTop: CGFloat = 0
+    /// How far it is to the middle of the screen, where the open Duo has its fold.
+    @State private var toFold: CGFloat = 0
 
     private var thread: STThread? { runtime.openThread(of: subject) }
     private var isOpen: Bool { thread != nil }
 
-    /// "Always" keeps the stage up, folding it while the user types; "On demand" opens it from the avatar.
-    private var showStage: Bool {
+    /// Where the character is shown, if at all.
+    private var stage: StageView.Place? {
+        switch navigator.layout {
+        case .phone, .tall: showsBand ? .band : nil
+        case .wide: settings.beside == .character ? .page : nil
+        case .columns: settings.characterColumn ? .column : nil
+        }
+    }
+
+    /// "Always" keeps the band up, folding it while the user types; "On demand" opens it from the avatar.
+    private var showsBand: Bool {
         if let stageOpen { return stageOpen && !(composerFocused && settings.stage == .always) }
         return settings.stage == .always && !composerFocused
     }
@@ -38,14 +49,23 @@ struct ConversationView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if navigator.wide && showStage {
-                StageView(subject: subject, layout: .column)
-                    .frame(width: 300)
+            if stage == .page {
+                StageView(subject: subject, place: .page, sheet: $sheet)
+                    .frame(width: toFold)
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
             transcript
+            if stage == .column {
+                StageView(subject: subject, place: .column, sheet: $sheet)
+                    .frame(width: 320)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
         }
-        .animation(.snappy(duration: 0.28), value: showStage)
+        .onGeometryChange(for: CGFloat.self) { proxy in
+            max(0, (proxy.size.width + proxy.safeAreaInsets.trailing - proxy.safeAreaInsets.leading) / 2)
+        } action: { toFold = $0 }
+        .background { if stage == .column { ServerBackground() } }
+        .animation(.snappy(duration: 0.28), value: stage)
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .sheet(item: $sheet) { which in
@@ -116,12 +136,12 @@ struct ConversationView: View {
                     PanelBar(panel: panel)
                 } else {
                     ConversationHeader(subject: subject, sheet: $sheet, stageOpen: Binding(
-                        get: { showStage },
+                        get: { showsBand },
                         set: { stageOpen = $0 }
                     ))
-                    if !navigator.wide && showStage {
-                        StageView(subject: subject, layout: .band)
-                            .frame(height: 240)
+                    if stage == .band {
+                        StageView(subject: subject, place: .band, sheet: $sheet)
+                            .frame(height: bandHeight)
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
                     if showsStatusLines {
@@ -142,6 +162,12 @@ struct ConversationView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { dockTop = $0 }
             }
         }
+    }
+
+    /// The closed Duo is as wide as a phone, but much shorter.
+    private var bandHeight: CGFloat {
+        if navigator.layout == .tall { return 300 }
+        return pageFrame.height < 700 ? 190 : 240
     }
 
     private struct Insets: Equatable {
@@ -210,10 +236,12 @@ private struct ConversationHeader: View {
     @Binding var stageOpen: Bool
     @Environment(STRuntime.self) private var runtime
     @Environment(Navigator.self) private var navigator
+    @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        @Bindable var settings = settings
         let name = runtime.name(of: subject)
         HStack(spacing: 4) {
             if showsBack {
@@ -222,19 +250,22 @@ private struct ConversationHeader: View {
                 } label: {
                     HStack(spacing: 2) {
                         Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold))
-                        Text(backLabel).font(palette.font(.body)).lineLimit(1)
+                        if !navigator.wide { Text(backLabel).font(palette.font(.body)).lineLimit(1) }
                     }
                     .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel("Back to \(backLabel)")
+            } else if navigator.layout == .columns {
+                ColumnButton(title: "chat list", systemImage: "sidebar.left", isShown: $settings.listColumn)
             }
             Button {
-                stageOpen.toggle()
+                // The character has a place of its own beside the chat.
+                if navigator.wide { navigator.show(.profile(subject)) } else { stageOpen.toggle() }
             } label: {
                 AvatarView(url: runtime.avatarURL(of: subject), loader: runtime.images, name: name, width: 36)
                     .frame(width: 44, height: 44)
             }
-            .accessibilityLabel("Show or hide the character stage")
+            .accessibilityLabel(navigator.wide ? "\(name), profile" : "Show or hide the character stage")
             Button {
                 sheet = .chats
             } label: {
@@ -254,6 +285,10 @@ private struct ConversationHeader: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("chat-title")
             .accessibilityLabel("\(name), \(runtime.chat.name ?? ""). Chats, search and profile")
+            if navigator.layout == .wide { BesideSwitch(beside: $settings.beside) }
+            if navigator.layout == .columns {
+                ColumnButton(title: "character", systemImage: "person.crop.square", isShown: $settings.characterColumn)
+            }
             Button {
                 sheet = .ai
             } label: {
@@ -275,19 +310,129 @@ private struct ConversationHeader: View {
     }
 }
 
+/// What stands beside the chat where there is room for one thing: the character, the chat list, or neither.
+private struct BesideSwitch: View {
+    @Binding var beside: AppSettings.Beside
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 0) {
+            choice(.character, "Show the character", systemImage: "person.crop.square")
+            choice(.list, "Show the chat list", systemImage: "sidebar.left")
+            choice(.nothing, "Wider text", systemImage: "arrow.left.and.right")
+        }
+        .background(RoundedRectangle(cornerRadius: 10).fill(palette.fill).frame(height: 40))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Beside the chat")
+    }
+
+    private func choice(_ value: AppSettings.Beside, _ title: String, systemImage: String) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.28)) { beside = value }
+        } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(beside == value ? palette.text : palette.secondary)
+                .frame(width: 38, height: 44)
+                .background {
+                    if beside == value { RoundedRectangle(cornerRadius: 8).fill(palette.text.opacity(0.2)).frame(height: 36).padding(.horizontal, 2) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(beside == value ? [.isSelected] : [])
+    }
+}
+
+/// Shows or hides a column beside the chat.
+private struct ColumnButton: View {
+    let title: String
+    let systemImage: String
+    @Binding var isShown: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy(duration: 0.28)) { isShown.toggle() }
+        } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(isShown ? palette.accent : palette.secondary)
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel(isShown ? "Hide the \(title)" : "Show the \(title)")
+    }
+}
+
 // MARK: - Stage
 
-/// The character's art: a band above the chat on phones, a column beside it on wide layouts.
+/// The character's art: a band above the chat on phones, beside it where there is room.
 /// A character with expression sprites stands on a quiet backdrop and follows the mood SillyTavern's
 /// Character Expressions picks for each reply, named on the plate; without sprites the stage shows the card art.
 struct StageView: View {
-    enum Layout { case band, column }
+    enum Place {
+        /// Above the chat.
+        case band
+        /// The page of the open book beside the chat.
+        case page
+        /// A column beside the chat, with the chat's facts below the art.
+        case column
+    }
+
     let subject: STSubject
-    let layout: Layout
+    let place: Place
+    @Binding var sheet: ConversationSheet?
     @Environment(STRuntime.self) private var runtime
     @Environment(\.palette) private var palette
 
     var body: some View {
+        if place == .column { column } else { scene }
+    }
+
+    private var column: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 0) {
+                    art
+                        .aspectRatio(4 / 4.7, contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
+                    plate
+                }
+                .stageElement(accessibilityLabel)
+                facts
+            }
+            .padding(.leading, 6)
+            .padding(.trailing, 16)
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .task { await runtime.refreshAIConfig() }
+    }
+
+    private var facts: some View {
+        RowGroup {
+            fact("Chat", [runtime.chat.name, runtime.chat.messageCount == 1 ? "1 message" : "\(runtime.chat.messageCount) messages"], opens: .chats)
+            if let config = runtime.aiConfig {
+                if let profile = config.profiles.first(where: { $0.id == config.selectedProfile }) {
+                    fact("Connection profile", [profile.name, profile.detail], opens: .ai)
+                }
+                fact("Preset", [config.selectedPreset ?? "None", config.reasoningEffort.map { "reasoning \($0)" }], opens: .ai)
+            }
+        }
+    }
+
+    private func fact(_ title: String, _ parts: [String?], opens which: ConversationSheet) -> some View {
+        RowButton(title: title, subtitle: parts.compactMap { $0 }.joined(separator: " · ")) {
+            sheet = which
+        } trailing: {
+            Image(systemName: "chevron.right").foregroundStyle(palette.tertiary)
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var scene: some View {
         plate
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .background {
@@ -298,18 +443,19 @@ struct StageView: View {
                 }
                 .clipped()
                 // Beside the chat the art reaches the edges of the screen, as the chat does.
-                .ignoresSafeArea(.container, edges: layout == .column ? .vertical : [])
+                .ignoresSafeArea(.container, edges: place == .page ? [.vertical, .leading] : [])
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(accessibilityLabel)
-            .accessibilityIdentifier("stage")
+            .stageElement(accessibilityLabel)
+            // The keyboard covers the character rather than squeezing it.
+            .ignoresSafeArea(.keyboard, edges: place == .page ? .bottom : [])
     }
 
     private var plate: some View {
-        let textColor: Color = sprite == nil ? .white : palette.text
+        // Below the art in a column; elsewhere on it, where a card can have any colours.
+        let textColor: Color = sprite == nil && place != .column ? .white : palette.text
         return VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(runtime.name(of: subject)).font(palette.font(.section)).foregroundStyle(textColor)
+                Text(runtime.name(of: subject)).font(palette.font(place == .band ? .section : .title)).foregroundStyle(textColor)
                 if let expression = sprite?.expression, !expression.isEmpty {
                     Text(expression)
                         .font(palette.font(.meta).weight(.medium))
@@ -335,7 +481,7 @@ struct StageView: View {
         case .group:
             let members = runtime.chat.groupMembers.isEmpty ? (runtime.group(groupID)?.members ?? []) : runtime.chat.groupMembers
             HStack(spacing: 1) {
-                ForEach(members.prefix(layout == .column ? 2 : 3), id: \.self) { image($0) }
+                ForEach(members.prefix(place == .band ? 3 : 2), id: \.self) { image($0) }
             }
         }
     }
@@ -371,6 +517,14 @@ struct StageView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .clipped()
         }
+    }
+}
+
+private extension View {
+    func stageElement(_ label: String) -> some View {
+        accessibilityElement(children: .combine)
+            .accessibilityLabel(label)
+            .accessibilityIdentifier("stage")
     }
 }
 

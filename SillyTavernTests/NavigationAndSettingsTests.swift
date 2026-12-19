@@ -18,7 +18,7 @@ struct NavigationAndSettingsTests {
 
     @Test func wideReplacesTheDetailFromTheListAndPushesWithinIt() {
         let navigator = Navigator()
-        navigator.wide = true
+        navigator.layout = .wide
         navigator.show(.chat(.character("Tomo.png")), fromList: true)
         navigator.show(.profile(.character("Tomo.png")))
         navigator.show(.chat(.group("3")), fromList: true)
@@ -32,12 +32,22 @@ struct NavigationAndSettingsTests {
         navigator.tab = .library
         navigator.show(.profile(.character("Tomo.png")), fromList: true)
         navigator.show(.chat(.character("Tomo.png")))
-        navigator.wide = true
+        navigator.layout = .wide
         #expect(navigator.path == [.profile(.character("Tomo.png")), .chat(.character("Tomo.png"))])
+        navigator.layout = .columns
         navigator.show(.chat(.group("3")), fromList: true)
-        navigator.wide = false
+        navigator.layout = .tall
         #expect(navigator.libraryPath == [.chat(.group("3"))])
         #expect(navigator.openChatSubject == .group("3"))
+    }
+
+    @Test(arguments: [
+        ("iPhone", 402, 874, false, .phone), ("iPhone on its side", 874, 402, false, .phone), ("large iPhone on its side", 956, 440, true, .wide),
+        ("Duo closed", 466, 678, false, .phone), ("Duo open", 951, 669, true, .wide), ("Duo open, upright", 669, 951, true, .tall),
+        ("iPad", 1194, 834, true, .columns), ("iPad upright", 834, 1194, true, .wide), ("large iPad upright", 1032, 1376, true, .wide), ("half an iPad", 594, 834, true, .tall),
+    ] as [(String, Double, Double, Bool, AppLayout)])
+    func layoutFitsTheWindow(device: String, width: Double, height: Double, isRegular: Bool, expected: AppLayout) {
+        #expect(AppLayout(window: CGSize(width: width, height: height), isRegular: isRegular) == expected, "\(device)")
     }
 
     @Test func chatScreenFollowsTheChatSillyTavernHasOpen() {
@@ -62,8 +72,11 @@ struct NavigationAndSettingsTests {
         settings.dragToSwipe = false
         #expect(settings.notifyReplies && settings.notifyFailures)
         settings.notifyFailures = false
+        settings.beside = .nothing
+        settings.characterColumn = false
         let reloaded = AppSettings(defaults: defaults)
         #expect(reloaded.look == .system)
+        #expect(reloaded.beside == .nothing && reloaded.listColumn && !reloaded.characterColumn)
         #expect(reloaded.notifyReplies && !reloaded.notifyFailures)
         let options = reloaded.pageOptions(dark: true, textSize: 22)
         #expect(options["look"] as? String == "system")
