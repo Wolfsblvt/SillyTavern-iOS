@@ -9,6 +9,9 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
     @MainActor static let shared = ReplyWaiter()
 
     private let identifier: String
+    /// Holds the sign-in with the one server the app waits for, and only meanwhile. From here iOS sends it as a browser
+    /// would: to the server, but not to another host the server redirects to. Nothing else in the app uses this storage.
+    private let cookies = HTTPCookieStorage.shared
     /// As long as the server keeps a reply going without the page.
     private static let patience: TimeInterval = 30 * 60
 
@@ -37,8 +40,7 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
         // A reply can stay quiet until it is complete.
         configuration.timeoutIntervalForRequest = Self.patience
         configuration.timeoutIntervalForResource = Self.patience
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
+        configuration.httpCookieStorage = cookies
         configuration.urlCache = nil
         return URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
     }()
@@ -56,6 +58,9 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
 
     @MainActor func wait(for requests: [ReplyRequest]) {
         for item in requests { dismissed.remove(item.ticket.server) }
+        // Servers on one machine can use the same cookie names.
+        if !requests.isEmpty { forgetCookies() }
+        for cookie in requests.flatMap(\.cookies) { cookies.setCookie(cookie) }
         for item in requests where tasks[item.ticket.replyId] == nil {
             let task = session.downloadTask(with: item.request)
             task.taskDescription = item.ticket.encoded
@@ -69,11 +74,16 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
         returns += 1
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
+        forgetCookies()
         onAnswer = nil
         // iOS may still wait for replies from before the app was restarted.
         Task {
             for task in await session.allTasks where !tasks.values.contains(task) { task.cancel() }
         }
+    }
+
+    @MainActor private func forgetCookies() {
+        cookies.cookies?.forEach(cookies.deleteCookie)
     }
 
     /// The user signed out of this server or removed it.
