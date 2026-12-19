@@ -39,6 +39,8 @@ struct ActionSheet<Overview: View>: View {
     @State private var actions: [STAction] = []
     @State private var menus: [STActionMenu] = []
     @State private var isUsing = false
+    /// A button closed the sheet. The page has folded up its menus by itself then, and may open another one.
+    @State private var isDone = false
 
     var body: some View {
         ZStack {
@@ -56,7 +58,7 @@ struct ActionSheet<Overview: View>: View {
         .task { if opened == nil { actions = await runtime.actions(ref: ref) } }
         .onDisappear {
             // Swiped away with a submenu open: it folds up in the page too.
-            if opened != nil || !menus.isEmpty { Task { await runtime.closeActionMenus(all: true) } }
+            if !isDone, opened != nil || !menus.isEmpty { Task { await runtime.closeActionMenus(all: true) } }
         }
     }
 
@@ -74,6 +76,7 @@ struct ActionSheet<Overview: View>: View {
                 withAnimation(.snappy) { menus.append(menu) }
                 return
             }
+            isDone = result != nil
             close()
             guard result?.opens == .files || result?.opens == .drawer else { return }
             // Both are presented from the screen below.

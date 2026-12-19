@@ -50,6 +50,17 @@ struct NavigationAndSettingsTests {
         #expect(AppLayout(window: CGSize(width: width, height: height), isRegular: isRegular) == expected, "\(device)")
     }
 
+    @Test func noOldChatStaysBehindInTheOtherTab() {
+        let navigator = Navigator()
+        navigator.show(.chat(.character("Tomo.png")), fromList: true)
+        navigator.layout = .wide
+        navigator.tab = .library
+        navigator.show(.chat(.group("3")), fromList: true)
+        navigator.layout = .phone
+        #expect(navigator.libraryPath == [.chat(.group("3"))])
+        #expect(navigator.chatsPath.isEmpty)
+    }
+
     @Test func chatScreenFollowsTheChatSillyTavernHasOpen() {
         let navigator = Navigator()
         navigator.follow(.character("Tomo.png"))
