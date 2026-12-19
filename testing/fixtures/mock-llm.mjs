@@ -79,6 +79,9 @@ const groupLines = [
 const SLOW = [[/take your time/i, 100_000], [/take a minute/i, 60_000], [/take a breath/i, 10_000]];
 const pauseFor = (text) => SLOW.find(([words]) => words.test(text))?.[1] ?? 0;
 const PICTURE_MS = 5000;
+/** Answered with an error every other time, so the next try works. */
+const REFUSED = /turn me down/i;
+let refusals = 0;
 
 let counter = 0;
 
@@ -134,6 +137,11 @@ const server = http.createServer(async (req, res) => {
         const reply = pickReply(body);
         const id = `chatcmpl-mock-${Date.now()}`;
         const pause = pauseFor(lastUserText(body));
+        if (REFUSED.test(lastUserText(body)) && ++refusals % 2) {
+            await sleep(500);
+            res.writeHead(429, { 'Content-Type': 'application/json' });
+            return res.end(JSON.stringify({ error: { message: 'Too many requests. The mock model wants a break.' } }));
+        }
         if (!body.stream) {
             await sleep(600 + pause);
             res.writeHead(200, { 'Content-Type': 'application/json' });

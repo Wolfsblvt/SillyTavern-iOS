@@ -47,7 +47,7 @@ jobs:
         env:
           # A core pull request the app needs before it merges goes here as well: staging pull/<number>/head
           # 6448 contains 6439, 6441, 6445 and 6447.
-          ST_BRANCHES: staging pull/6448/head pull/6456/head
+          ST_BRANCHES: staging pull/6448/head pull/6456/head pull/6473/head
           # Stays at a release without the core changes the app needs, also after newer ones are out.
           ST_OLD: 1.19.1
 

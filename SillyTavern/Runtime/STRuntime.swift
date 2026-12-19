@@ -917,6 +917,12 @@ final class STRuntime: NSObject {
     func swipe(_ direction: SwipeDirection) async { await performInChat("swipe", ["direction": direction.rawValue]) }
     /// A new reply for the last message. There is no Regenerate or Continue; this replaces both.
     func newSwipe() async { await performInChat("newSwipe") }
+    /// A reply to the user's last message, when the chat ends with it. The draft stays as it is.
+    func getReply() async {
+        var args: [String: Any] = [:]
+        if chat.groupId != nil, let nextSpeaker, chat.groupMembers.contains(nextSpeaker) { args["speaker"] = nextSpeaker }
+        await performInChat("getReply", args)
+    }
 
     func runQuickReply(_ reply: STQuickReply) async {
         // Quick Replies add to what is in the chat box, or send it along.

@@ -168,6 +168,69 @@ body.st-companion .st-companion-shown > .panelControlBar {
     display: none !important;
 }
 
+/* A reply that failed, at the end of the chat: what happened and another try. */
+.st-companion-error {
+    --danger: #ff5a4f;
+    display: none;
+}
+
+body.st-companion-ios:not(.st-companion-dark) .st-companion-error {
+    --danger: #c4271b;
+}
+
+body.st-companion #chat > .st-companion-error {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 12px;
+    align-self: stretch;
+    margin: 8px 10px;
+    padding: 10px 10px 10px 14px;
+    border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--danger) 13%, var(--SmartThemeBlurTintColor));
+    color: var(--SmartThemeBodyColor);
+    line-height: 1.35;
+}
+
+.st-companion-error > i {
+    flex: none;
+    color: var(--danger);
+}
+
+.st-companion-error > div {
+    /* With large text the button goes below. */
+    flex: 1 1 min(9em, 100% - 3em);
+    min-width: 0;
+}
+
+.st-companion-error b,
+.st-companion-error span {
+    display: block;
+}
+
+.st-companion-error span {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 0.9em;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+}
+
+.st-companion-error button {
+    flex: none;
+    margin-inline-start: auto;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--SmartThemeBodyColor) 14%, transparent);
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+}
+
 /* SillyTavern's short messages appear below the header too. Inside a popup they keep the popup's own place. */
 body.st-companion > #toast-container {
     margin-top: calc(var(--st-companion-top, 0px) + 8px);

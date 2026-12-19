@@ -144,6 +144,8 @@
             groupMembers: group?.members ?? [],
             attachments: pendingAttachments(),
             expressions: currentExpressions(),
+            replyMissing: !!last?.is_user || isEmptyReply(last),
+            replyFailed: !!failure,
         };
     }
 
@@ -241,22 +243,40 @@
     let sharedDraft = '';
     /** A message is on its way. The box is SillyTavern's until it has taken the text. */
     let sendingDraft = false;
+    /** What the user typed, while a reply is written that must not take it along. The box is empty until then. */
+    let heldDraft = null;
 
     /** The app's draft goes into SillyTavern's chat box. */
     function setDraft({ text }) {
         if (sendingDraft || !isCompanion()) return;
         sharedDraft = text;
-        if (chatBox().value !== text) chatBox().value = text;
+        if (heldDraft !== null) heldDraft = text;
+        else if (chatBox().value !== text) chatBox().value = text;
     }
 
     /** Tells the app what SillyTavern, a Quick Reply or an extension made of the chat box. */
     function reportDraft({ replace = false } = {}) {
         const text = chatBox().value;
-        if (sendingDraft || (!replace && text === sharedDraft)) return;
+        if (sendingDraft || heldDraft !== null || (!replace && text === sharedDraft)) return;
         const { characterAvatar, groupId, chatId } = chatState();
         // Without `was`, the text replaces the app's draft whatever that says.
         post('draft', { characterAvatar, groupId, chatId, text, was: replace ? null : sharedDraft });
         sharedDraft = text;
+    }
+
+    /** Writes a reply with an empty chat box, as SillyTavern sends what is in it, and puts the draft back after. */
+    async function withoutDraft(write) {
+        heldDraft = chatBox().value;
+        chatBox().value = '';
+        try {
+            await write();
+        } finally {
+            const draft = heldDraft;
+            heldDraft = null;
+            // Nothing is held any more if the user sent a message since. An extension may have left its own text.
+            if (draft && !chatBox().value) chatBox().value = draft;
+            reportDraft();
+        }
     }
 
     async function runQuickReply({ set, id }) {
@@ -288,6 +308,7 @@
             };
         });
         sendingDraft = true;
+        heldDraft = null;
         if (text) box.addEventListener('input', check);
         let sending;
         try {
@@ -306,7 +327,11 @@
                 ? 'SillyTavern has no connection to an AI. Connect one in full SillyTavern, then send again.'
                 : 'SillyTavern didn\'t take the message. It is still here to send again.');
         }
-        sending.catch((error) => post('notice', { text: String(error?.message ?? error) }));
+        sending.catch(async (error) => {
+            // The end of the chat says it if the reply failed, see onGenerationFailed.
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            if (!failure) post('notice', { text: String(error?.message ?? error) });
+        });
     }
 
     async function postJSON(path, body) {
@@ -571,6 +596,84 @@
         if (!last || last.is_user) throw new Error('There is no reply to swipe.');
         await ctx().swipe.to(null, 'right', { message: last, forceSwipeId: last.swipes?.length ?? 1 });
     }
+
+    // ---------- Replies that failed ----------
+
+    /** Why the open chat's last reply failed, until something newer happens: { chatId, count, type, member, text } */
+    let failure = null;
+    /** The group member whose turn it is, by avatar. */
+    let draftedMember = null;
+
+    function onGenerationFailed({ type, message }) {
+        // Nobody waits for a reply in the chat here.
+        if (type === 'quiet' || type === 'impersonate') return;
+        const c = ctx();
+        const text = String(message ?? '').trim();
+        failure = { chatId: c.getCurrentChatId() ?? null, count: c.chat.length, type, member: c.groupId ? draftedMember : null, text };
+        // The card below says it for as long as it matters, so SillyTavern's own short message can go.
+        if (text && isCompanion()) {
+            document.querySelectorAll('#toast-container > .toast-error').forEach((toast) => { if (toast.textContent.includes(text)) toast.remove(); });
+        }
+    }
+
+    /** What SillyTavern leaves of a streamed reply that failed or was stopped before its first word. */
+    const isEmptyReply = (message) => !!message && !message.is_user && !message.is_system && ['', '...'].includes(message.mes.trim())
+        && !message.extra?.reasoning && !message.extra?.media?.length && !(message.swipes?.length > 1);
+
+    /** Says at the end of the chat that the reply failed, why, and offers another try. */
+    function showFailure() {
+        const chat = document.getElementById('chat');
+        const c = ctx();
+        if (failure && (failure.chatId !== (c.getCurrentChatId() ?? null) || failure.count !== c.chat.length)) failure = null;
+        const shown = chat.querySelector(':scope > .st-companion-error');
+        if (!failure) {
+            if (shown) keepReadingPosition(() => shown.remove());
+            return;
+        }
+        if (shown?.failure === failure && shown === chat.lastElementChild) return;
+        const last = c.chat.at(-1);
+        const card = document.createElement('div');
+        card.failure = failure;
+        card.className = 'st-companion-error';
+        card.setAttribute('role', 'alert');
+        card.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><div><b></b><span></span></div><button type="button">Try again</button>';
+        card.querySelector('b').textContent = !last || last.is_user || isEmptyReply(last) ? 'No reply came back' : 'The reply failed';
+        card.querySelector('span').textContent = failure.text;
+        card.querySelector('button').addEventListener('click', () => getReply().catch((error) => post('notice', { text: String(error?.message ?? error) })));
+        keepReadingPosition(() => {
+            shown?.remove();
+            chat.append(card);
+        });
+    }
+
+    /**
+     * Asks for the reply that is missing: the chat ends with the user's message, or the last try failed. In a group,
+     * `speaker` (an avatar) answers, or else whoever failed to. Like SillyTavern's /trigger, but the draft stays.
+     */
+    async function getReply({ speaker = null } = {}) {
+        const c = ctx();
+        if (c.isGenerating()) throw new Error('SillyTavern is still writing.');
+        if (c.onlineStatus === 'no_connection') throw new Error('SillyTavern has no connection to an AI. Connect one in full SillyTavern, then try again.');
+        const last = c.chat.at(-1);
+        const member = speaker ?? failure?.member;
+        const isReply = !!last && !last.is_user && !last.is_system && last.extra?.type !== 'narrator'
+            && (!c.groupId || !member || last.original_avatar === member);
+        if (failure?.type === 'continue' && isReply) {
+            return void withoutDraft(() => c.generate('continue', { automatic_trigger: true })).catch(logFailure);
+        }
+        if (isEmptyReply(last)) await c.deleteLastMessage();
+        else if (isReply) return void newSwipe().catch(logFailure);
+
+        if (!c.groupId) return void withoutDraft(() => c.generate('normal', { automatic_trigger: true })).catch(logFailure);
+        const [{ generateGroupWrapper }, { setExternalAbortController }] = await Promise.all([load('scripts/group-chats.js'), load('script.js')]);
+        const abortController = new AbortController();
+        setExternalAbortController(abortController);
+        const index = c.characters.findIndex((ch) => ch.avatar === member);
+        withoutDraft(() => generateGroupWrapper(true, 'normal', { signal: abortController.signal, ...(index >= 0 ? { force_chid: index } : {}) })).catch(logFailure);
+    }
+
+    // SillyTavern shows its errors itself, and GENERATION_FAILED brings them here.
+    const logFailure = (error) => console.warn('[companion] the reply failed', error);
 
     /** Keeps the transcript's text clear of the native header and bottom band floating over it. */
     function setInsets({ top, bottom }) {
@@ -1447,8 +1550,8 @@
         clearAttachments: () => { ctx().chatInput.clearFiles(); return pendingAttachments(); },
         stop: () => ctx().stopGeneration(),
         untilQuiet,
-        swipe: ({ direction }) => (direction === 'left' ? ctx().swipe.left(null) : ctx().swipe.right(null)),
-        newSwipe, startDelete, cancelDelete, finishDelete, setInsets,
+        swipe: ({ direction }) => { failure = null; return (direction === 'left' ? ctx().swipe.left(null) : ctx().swipe.right(null)); },
+        newSwipe, getReply, startDelete, cancelDelete, finishDelete, setInsets,
         runQuickReply, setDraft,
         setQuickReplyPinned,
         messageAction, editMessage, setFavourite, setPersona, setPersonaLock, answerPersona,
@@ -1497,7 +1600,16 @@
         if (missing.length) return giveUp({ missing });
         const c = ctx();
         const types = c.eventTypes;
-        const pushChat = debounce(() => post('chat', chatState()), 40);
+        const pushChat = debounce(() => { showFailure(); post('chat', chatState()); }, 40);
+        c.eventSource.on(types.GENERATION_STARTED, (type, _options, dryRun) => {
+            if (!dryRun && type !== 'quiet') failure = null;
+        });
+        if (types.GENERATION_FAILED) {
+            c.eventSource.on(types.GROUP_MEMBER_DRAFTED, (index) => { draftedMember = ctx().characters[index]?.avatar ?? null; });
+            c.eventSource.on(types.GENERATION_FAILED, (event) => { onGenerationFailed(event); pushChat(); });
+            // SillyTavern draws the last message again after a failed swipe, which would put it below the card.
+            new MutationObserver(() => { if (failure) showFailure(); }).observe(document.getElementById('chat'), { childList: true });
+        }
         // The native stage shows the sprites, so the page's own sprite holder hides. Without EXPRESSION_UPDATED
         // (an older SillyTavern) the stage keeps the card art and the page keeps its sprites.
         if (types.EXPRESSION_UPDATED) {

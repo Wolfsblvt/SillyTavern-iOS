@@ -234,8 +234,12 @@ struct STChatState: Decodable, Equatable, Sendable {
     var attachments: [STAttachment]
     /// The expression sprite each character shows in this chat, for those that have one.
     var expressions: [STExpression]
+    /// The chat ends with the user's message, or with a reply that stopped before its first word.
+    var replyMissing: Bool
+    /// The last reply failed. The page says why at the end of the chat and offers another try.
+    var replyFailed: Bool
 
-    static let none = STChatState(chatId: nil, characterAvatar: nil, groupId: nil, name: nil, generating: false, messageCount: 0, last: nil, groupMembers: [], attachments: [], expressions: [])
+    static let none = STChatState(chatId: nil, characterAvatar: nil, groupId: nil, name: nil, generating: false, messageCount: 0, last: nil, groupMembers: [], attachments: [], expressions: [], replyMissing: false, replyFailed: false)
 
     func expression(of name: String?) -> STExpression? {
         guard let name else { return nil }

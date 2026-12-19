@@ -148,6 +148,55 @@ final class ConnectedJourneyTests: XCTestCase {
         return texts(screen).prefix(20).map { String($0.prefix(60)) }.joined(separator: " | ")
     }
 
+    /// A reply that fails says why at the end of the chat and can be tried again. A stopped one can be asked for again.
+    @MainActor
+    func testFailedReply() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear. On screen: \(visibleText(app))")
+        row.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        // The mock model refuses this one the first time.
+        composer.tap()
+        composer.typeText("Turn me down.")
+        app.buttons["send"].tap()
+        XCTAssertTrue(webText(app, ["No reply came back"]).waitForExistence(timeout: 30), "The chat does not say that the reply failed. On screen: \(visibleText(app))")
+        XCTAssertTrue(webText(app, ["wants a break"]).exists, "The chat does not say why.")
+        XCTAssertFalse(app.buttons["Get a reply"].exists, "The dock offers what the chat offers already.")
+        // What is typed meanwhile must not go along.
+        composer.tap()
+        composer.typeText("Later")
+        keepScreenshot(app, "Failed reply")
+        app.webViews.buttons["Try again"].firstMatch.tap()
+        let newSwipe = app.buttons["New swipe"]
+        XCTAssertTrue(newSwipe.waitForExistence(timeout: 30), "No reply came after another try. On screen: \(visibleText(app))")
+        waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)
+        XCTAssertFalse(webText(app, ["No reply came back"]).exists, "The error stayed after the reply came.")
+        XCTAssertEqual(composer.value as? String, "Later", "The draft did not stay.")
+
+        // The mock model answers this one after ten seconds, so it can be stopped.
+        composer.tap()
+        composer.typeText(" take a breath.")
+        app.buttons["send"].tap()
+        waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
+        app.buttons["send"].tap()
+        let ask = app.buttons["Get a reply"]
+        XCTAssertTrue(ask.waitForExistence(timeout: 30), "A stopped reply can't be asked for again. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Stopped reply")
+        ask.tap()
+        XCTAssertTrue(newSwipe.waitForExistence(timeout: 60), "No reply came after asking for it. On screen: \(visibleText(app))")
+        XCTAssertFalse(ask.exists)
+    }
+
     /// A group chat: Who answers next picks a member, the dock shows the choice, and a sent message
     /// gets a reply. Which member answered is SillyTavern's part, checked in its own tests.
     @MainActor
