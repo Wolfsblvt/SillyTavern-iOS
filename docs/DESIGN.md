@@ -253,7 +253,7 @@ A 44pt bar directly below the header, in the same tint and with its border line:
 A 44pt tint panel docked above the composer with previous, counter (`1/3`), next and **New**. New is in the quote colour, and it is the only way to get another reply: there is no Regenerate and no Continue. When the chat waits for a reply and nothing is being written, **Get a reply** takes the bar's place.
 
 ### Failed replies
-A card at the end of the chat: the danger colour as a thin border and a light wash over Blur Tint, a warning sign, **No reply came back** or **The reply failed**, the reason, and a 44pt **Try again**. It leaves with the next reply, message or chat.
+A card at the end of the chat: the danger colour as a thin border and a light wash over Blur Tint, a warning sign, **No reply received** or **Reply failed**, the reason, and a 44pt **Try again**. It leaves with the next reply, message or chat.
 
 ### Quick Replies
 One or two pinned replies sit beside the swipe bar as icon or short-label buttons. A tray button opens the full set as a sheet, with nested sets as drill-in lists.

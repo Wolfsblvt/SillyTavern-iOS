@@ -487,7 +487,7 @@ final class STRuntime: NSObject {
         switch event.type {
         case "ready":
             guard let envelope = try? decoder.decode(STBridgeEnvelope<STSnapshot>.self, from: data) else {
-                phase = .failed(.notSillyTavern("The SillyTavern page sent an unexpected start-up message."))
+                phase = .failed(.notSillyTavern("The page sent unexpected data."))
                 return
             }
             readyTimeout?.cancel()
@@ -729,7 +729,7 @@ final class STRuntime: NSObject {
         deleteCommit?.cancel()
         if pendingDelete != nil {
             pendingDelete = nil
-            notice = "SillyTavern loaded again before the message was deleted, so it is still there."
+            notice = "The message was not deleted because SillyTavern reloaded."
         }
     }
 
@@ -1215,7 +1215,7 @@ extension STRuntime: WKNavigationDelegate {
             return .cancel
         }
         if http.statusCode >= 500 {
-            phase = .failed(.notSillyTavern("The server answered with error \(http.statusCode)."))
+            phase = .failed(.notSillyTavern("Server error \(http.statusCode)."))
             readyTimeout?.cancel()
             return .cancel
         }

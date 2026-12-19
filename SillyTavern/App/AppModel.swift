@@ -83,9 +83,9 @@ final class AppModel {
         if let card { openedCards.append(card) }
         // SillyTavern imports nothing while it writes, so the card waits.
         if card == nil {
-            runtime?.notice = "That file couldn’t be read."
+            runtime?.notice = "Could not read the file."
         } else if runtime?.chat.generating == true {
-            runtime?.notice = "The character is imported once SillyTavern has finished writing."
+            runtime?.notice = "The import starts when the current reply is finished."
         }
     }
 

@@ -202,7 +202,7 @@
     function requireThread({ avatar = null, groupId = null, chatId = null }) {
         const active = activeThread();
         if (switching > 0 || active.avatar !== avatar || active.groupId !== groupId || active.chatId !== chatId) {
-            throw new Error('SillyTavern has a different chat open now, so nothing was changed.');
+            throw new Error('A different chat is open in SillyTavern. Try again.');
         }
     }
 
@@ -226,7 +226,7 @@
     /** Imports character card files and says who came out of it. SillyTavern reports files it can't read itself. */
     async function importCards({ files }) {
         const cards = ctx().characterCards;
-        if (!cards?.import) throw new Error('This SillyTavern is too old to open cards from the app. Import them in full SillyTavern.');
+        if (!cards?.import) throw new Error('This SillyTavern version cannot import cards from the app. Import them in full SillyTavern.');
         return await cards.import(toFiles(files));
     }
 
@@ -293,7 +293,7 @@
 
     async function send({ text, speaker }) {
         const c = ctx();
-        if (c.isGenerating()) throw new Error('SillyTavern is still writing. Send again when it is done.');
+        if (c.isGenerating()) throw new Error('Wait until the current reply is finished, or stop it.');
         const box = chatBox();
         const index = speaker && c.groupId ? c.characters.findIndex((ch) => ch.avatar === speaker) : -1;
         // Without text there is nothing to lose: the send goes out with its files or asks for a reply.
@@ -327,8 +327,8 @@
         }
         if (!taken) {
             throw new Error(ctx().onlineStatus === 'no_connection'
-                ? 'SillyTavern has no connection to an AI. Connect one in full SillyTavern, then send again.'
-                : 'SillyTavern didn\'t take the message. It is still here to send again.');
+                ? 'Not connected to an API. Connect in full SillyTavern, then send again.'
+                : 'Could not send the message. Try again.');
         }
         const stopsBefore = stops;
         sending.catch(async (error) => {
@@ -342,7 +342,7 @@
         const response = await fetch(moduleUrl(path.replace(/^\//, '')), {
             method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify(body ?? {}),
         });
-        if (!response.ok) throw new Error(`SillyTavern answered ${response.status} for ${path}`);
+        if (!response.ok) throw new Error(`Request to ${path} failed with status ${response.status}.`);
         // Some endpoints answer plain "OK" instead of JSON.
         const text = await response.text();
         try {
@@ -567,9 +567,9 @@
         };
         await closePanels();
         if (isThere()) return void land();
-        if (!groupId && !ctx().characters.some((ch) => ch.avatar === avatar)) throw new Error('That character is no longer on the server.');
+        if (!groupId && !ctx().characters.some((ch) => ch.avatar === avatar)) throw new Error('The character no longer exists on the server.');
         // SillyTavern doesn't switch away from a chat it is writing in.
-        if (ctx().isGenerating()) throw new Error('SillyTavern is still writing in the open chat. Wait for it or stop it, then open this one.');
+        if (ctx().isGenerating()) throw new Error('Could not open the chat. Wait until the current reply is finished, or stop it.');
         if (groupId) {
             // openGroupChat only switches chats within the selected group, so select the group first.
             if (activeThread().groupId !== groupId) {
@@ -583,7 +583,7 @@
             }
             if (chat && !isThere()) await ctx().openCharacterChat(chat);
         }
-        if (!isThere()) throw new Error('SillyTavern didn\'t open that chat. It may still be saving the last one.');
+        if (!isThere()) throw new Error('Could not open the chat. Try again.');
     }
 
     /** A new chat with this character or group, which is selected first if another one is open. */
@@ -591,7 +591,7 @@
         await closePanels();
         const active = activeThread();
         if (active.avatar !== avatar || active.groupId !== groupId) await selectChat({ avatar, groupId });
-        if (ctx().isGenerating()) throw new Error('SillyTavern is still writing. Wait for it or stop it, then start a new chat.');
+        if (ctx().isGenerating()) throw new Error('Could not start a new chat. Wait until the current reply is finished, or stop it.');
         const { doNewChat } = await load('script.js');
         await doNewChat({ deleteCurrentChat: false });
         // Alternate greetings are the opener's swipes; start on the chosen one.
@@ -604,7 +604,7 @@
     async function newSwipe() {
         const chat = ctx().chat;
         const last = chat[chat.length - 1];
-        if (!last || last.is_user) throw new Error('There is no reply to swipe.');
+        if (!last || last.is_user) throw new Error('No reply to swipe.');
         landing = null;
         await ctx().swipe.to(null, 'right', { message: last, forceSwipeId: last.swipes?.length ?? 1 });
     }
@@ -649,7 +649,7 @@
         card.className = 'st-companion-error';
         card.setAttribute('role', 'alert');
         card.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><div><b></b><span></span></div><button type="button">Try again</button>';
-        card.querySelector('b').textContent = !last || last.is_user || isEmptyReply(last) ? 'No reply came back' : 'The reply failed';
+        card.querySelector('b').textContent = !last || last.is_user || isEmptyReply(last) ? 'No reply received' : 'Reply failed';
         card.querySelector('span').textContent = failure.text;
         card.querySelector('button').addEventListener('click', () => getReply().catch((error) => post('notice', { text: String(error?.message ?? error) })));
         keepReadingPosition(() => {
@@ -664,8 +664,8 @@
      */
     async function getReply({ speaker = null } = {}) {
         const c = ctx();
-        if (c.isGenerating()) throw new Error('SillyTavern is still writing.');
-        if (c.onlineStatus === 'no_connection') throw new Error('SillyTavern has no connection to an AI. Connect one in full SillyTavern, then try again.');
+        if (c.isGenerating()) throw new Error('Wait until the current reply is finished, or stop it.');
+        if (c.onlineStatus === 'no_connection') throw new Error('Not connected to an API. Connect in full SillyTavern, then try again.');
         const last = c.chat.at(-1);
         const member = speaker ?? failure?.member;
         const isReply = !!last && !last.is_user && !last.is_system && last.extra?.type !== 'narrator'
@@ -832,7 +832,7 @@
     function indexOfHeld(ref) {
         const entry = held.get(ref);
         const index = entry && entry.chatId === ctx().getCurrentChatId() ? ctx().chat.indexOf(entry.message) : -1;
-        if (index < 0) throw new Error('That message is no longer in the open chat.');
+        if (index < 0) throw new Error('The message is no longer in the open chat.');
         return index;
     }
 
@@ -849,7 +849,7 @@
     async function finishDelete({ ref }) {
         cancelDelete();
         const index = indexOfHeld(ref);
-        if (ctx().chat[index].mes !== held.get(ref).text) throw new Error('The message changed in the meantime, so it wasn\'t deleted.');
+        if (ctx().chat[index].mes !== held.get(ref).text) throw new Error('The message has changed and was not deleted.');
         await ctx().deleteMessage(index, undefined, false);
     }
 
@@ -873,7 +873,7 @@
     function editMessage({ ref }) {
         // SillyTavern edits messages in place; its own editor opens right in this transcript.
         const button = document.querySelector(`#chat .mes[mesid="${indexOfHeld(ref)}"] .mes_edit`);
-        if (!button) throw new Error('That message isn\'t loaded in the chat.');
+        if (!button) throw new Error('The message is not loaded in the chat.');
         button.click();
     }
 
@@ -890,7 +890,7 @@
     /** Locks the persona in use to the open chat, its character or group, or as the default; or unlocks it. */
     async function setPersonaLock({ avatar, type, on }) {
         const module = await load('scripts/personas.js');
-        if (module.user_avatar !== avatar) throw new Error('SillyTavern uses a different persona now, so nothing was changed.');
+        if (module.user_avatar !== avatar) throw new Error('A different persona is selected in SillyTavern. Try again.');
         await module.setPersonaLockState(on, type);
     }
 
@@ -932,20 +932,20 @@
 
     /** The app's answer: one of the personas, or none of them. */
     function answerPersona({ avatar = null, remember = false }) {
-        if (avatar && !personaAsk?.ask.personas.includes(avatar)) throw new Error('SillyTavern isn\'t asking for a persona any more.');
+        if (avatar && !personaAsk?.ask.personas.includes(avatar)) throw new Error('The persona selection is no longer open.');
         if (personaAsk) settlePersonaAsk({ avatar, remember });
     }
 
     async function setConnectionProfile({ id }) {
         const profile = (ctx().extensionSettings.connectionManager?.profiles ?? []).find((p) => p.id === id);
-        if (!profile) throw new Error('That connection profile no longer exists.');
+        if (!profile) throw new Error('The connection profile no longer exists.');
         await slash(`/profile await=true ${quote(profile.name)}`);
     }
 
     function setPreset({ name }) {
         const manager = ctx().getPresetManager();
         const value = manager?.findPreset(name);
-        if (value === undefined || value === null) throw new Error('That preset no longer exists.');
+        if (value === undefined || value === null) throw new Error('The preset no longer exists.');
         manager.selectPreset(value);
     }
 
@@ -1251,7 +1251,7 @@
 
     function nativePopup(id) {
         const entry = openPopups.find((x) => x.popup.id === id);
-        if (!entry?.native || !isOpenPopup(entry)) throw new Error('SillyTavern isn\'t asking that any more.');
+        if (!entry?.native || !isOpenPopup(entry)) throw new Error('The popup is no longer open.');
         return entry;
     }
 
@@ -1282,7 +1282,7 @@
         pushPopup();
         nativePopup(id);
         const element = entry.elements.get(button);
-        if (!element || Object.keys(values ?? {}).some((key) => !entry.elements.has(key))) throw new Error('SillyTavern changed its question. Look at it again.');
+        if (!element || Object.keys(values ?? {}).some((key) => !entry.elements.has(key))) throw new Error('The popup has changed. Check it again.');
         for (const [key, value] of Object.entries(values ?? {})) setField(entry, key, value);
         for (const field of entry.elements.values()) {
             if (field.matches('input:not([type="checkbox"]), textarea')) field.dispatchEvent(new Event('change', { bubbles: true }));
@@ -1448,7 +1448,7 @@
     /** Clicks a button or a status line and says what that opened. More buttons come back as rows for a submenu. */
     async function runAction({ key = null, line = null }) {
         const action = line === null ? listedActions.get(key) : { element: statusLineElement(line), label: ctx().statusLines?.list().find((x) => x.id === line)?.label };
-        if (!action?.element?.isConnected) throw new Error(line === null ? 'That button is gone. Open the menu again.' : 'That line is gone.');
+        if (!action?.element?.isConnected) throw new Error(line === null ? 'The button is no longer available. Open the menu again.' : 'The status line is no longer available.');
         const before = {
             rows: new Set(listActions('wand').map((x) => x.element)), menus: floatingMenus(), windows: floatingWindows(), drawers: openDrawers(), popups: popupCount(), panels: shownPanels.length,
         };
@@ -1545,7 +1545,7 @@
     function panelTitle(panel) {
         const heading = panel.querySelector('.dragTitle span, .dragTitle b, h1, h2, h3, h4, .inline-drawer-header b')?.textContent.trim().replace(/\s+/g, ' ');
         if (heading) return heading.slice(0, 60);
-        if (!panel.innerText.trim() && panel.querySelector('img, video')) return 'Picture';
+        if (!panel.innerText.trim() && panel.querySelector('img, video')) return 'Image';
         return lastActionLabel ?? 'SillyTavern';
     }
 
@@ -1649,7 +1649,7 @@
 
     function setAutoScroll({ value }) {
         const box = document.getElementById('auto_scroll_chat_to_bottom');
-        if (!(box instanceof HTMLInputElement)) throw new Error('This SillyTavern has no auto-scroll setting.');
+        if (!(box instanceof HTMLInputElement)) throw new Error('Auto-scroll is not available in this SillyTavern version.');
         box.checked = !!value;
         box.dispatchEvent(new Event('input', { bubbles: true }));
     }

@@ -15,8 +15,8 @@ struct ConnectView: View {
                     .font(.system(size: 44, weight: .regular))
                     .foregroundStyle(palette.accent)
                     .accessibilityHidden(true)
-                Text("Connect to your SillyTavern").font(palette.font(.title))
-                Text("Enter the address you open SillyTavern at. The app shows your own server. Your chats and settings stay there.")
+                Text("Connect to SillyTavern").font(palette.font(.title))
+                Text("Enter the address of your SillyTavern server.")
                     .font(palette.font(.body))
                     .foregroundStyle(palette.secondary)
 
@@ -61,11 +61,11 @@ struct ConnectView: View {
                     }
                 }
 
-                Button("Where do I find the address?") { showHelp.toggle() }
+                Button("Find the address") { showHelp.toggle() }
                     .font(palette.font(.body))
                     .foregroundStyle(palette.accent)
                 if showHelp {
-                    Text("It's the address in your browser when SillyTavern is open, for example http://192.168.0.24:8000. This device has to reach it: the same Wi-Fi, a VPN, or a tunnel.")
+                    Text("The address shown in the browser when SillyTavern is open, for example http://192.168.0.24:8000. This device must be able to reach it through the same Wi-Fi, a VPN or a tunnel.")
                         .font(palette.font(.meta))
                         .foregroundStyle(palette.secondary)
                 }
@@ -85,10 +85,10 @@ struct ConnectView: View {
             model.connect(to: url)
         } catch {
             self.error = switch error {
-            case .empty: "Enter the address of your SillyTavern server."
-            case .unsupportedScheme: "The address has to start with http:// or https://."
-            case .containsCredentials: "Leave the user name and password out of the address. The app asks for them when it connects."
-            case .invalid: "That doesn't look like a server address."
+            case .empty: "Enter a server address."
+            case .unsupportedScheme: "The address must start with http:// or https://."
+            case .containsCredentials: "Remove the user name and password from the address. They are requested when connecting."
+            case .invalid: "Invalid server address."
             }
         }
     }
@@ -104,7 +104,7 @@ struct ConnectingView: View {
         VStack(spacing: 18) {
             ProgressView().controlSize(.large)
             Text("Connecting").font(palette.font(.title))
-            Text("Opening SillyTavern at \(runtime.profile.url.host() ?? runtime.profile.name)")
+            Text(runtime.profile.url.host() ?? runtime.profile.name)
                 .font(palette.font(.body))
                 .foregroundStyle(palette.secondary)
                 .multilineTextAlignment(.center)
@@ -166,29 +166,29 @@ struct ConnectFailureView: View {
 
     private var title: String {
         switch failure {
-        case .unreachable: "Can't reach the server"
-        case .refused: "The server refused this device"
-        case .notSillyTavern: "This doesn't look like SillyTavern"
-        case .adapterTimeout: "SillyTavern didn't finish starting"
-        case .adapterFailed: "The app's own screens couldn't start"
-        case .outdated: "This SillyTavern is too old for the app"
+        case .unreachable: "Could not connect"
+        case .refused: "Access denied"
+        case .notSillyTavern: "Not a SillyTavern server"
+        case .adapterTimeout: "SillyTavern did not start"
+        case .adapterFailed: "Could not load the app interface"
+        case .outdated: "SillyTavern is outdated"
         }
     }
 
     private func message(host: String) -> String {
         switch failure {
         case .unreachable(let detail):
-            "Nothing answered at \(host). Check that SillyTavern is running and that this device can reach it: the same Wi-Fi, a VPN, or a tunnel.\n\n\(detail)"
+            "No response from \(host). Check that SillyTavern is running and that this device can reach it through the same Wi-Fi, a VPN or a tunnel.\n\n\(detail)"
         case .refused:
-            "SillyTavern answered at \(host), but its whitelist doesn't include this device. Add this device's address to the whitelist in config.yaml, or turn on user accounts or basic authentication instead."
+            "This device is not on the whitelist of \(host). Add its IP address to the whitelist in config.yaml."
         case .notSillyTavern(let detail):
-            "\(host) answered, but not as a SillyTavern server the app can open. \(detail)"
+            "\(host) did not respond as a SillyTavern server. \(detail)"
         case .adapterTimeout:
-            "The page at \(host) loaded, but SillyTavern didn't report that it was ready. An extension may have stopped it starting, or the connection dropped. Full SillyTavern may still work."
+            "SillyTavern at \(host) did not finish loading. An extension or a lost connection can cause this."
         case .adapterFailed(let detail):
-            "SillyTavern at \(host) is running, but the app stopped with an error while it connected to it. An extension may be in the way. Full SillyTavern still works here.\n\n\(detail)"
+            "An error occurred while loading SillyTavern at \(host). An extension can cause this.\n\n\(detail)"
         case .outdated(let version, let missing):
-            "\(host) runs SillyTavern \(version ?? "of an unknown version"). The app's own screens need a newer SillyTavern. Update the server and try again, or use full SillyTavern here until then.\n\nMissing: \(missing.joined(separator: ", "))"
+            "\(host) runs SillyTavern \(version ?? "(unknown version)"). Update SillyTavern to use the app interface.\n\nMissing: \(missing.joined(separator: ", "))"
         }
     }
 }

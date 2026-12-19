@@ -23,7 +23,7 @@ The app draws its own header, menus and message box. The chat between them is Si
 
 | Your extension adds | With | In the app |
 | --- | --- | --- |
-| A button for the chat | `actions.register`, place `wand` | A row in **Add and open**, behind the ≡ button |
+| A button for the chat | `actions.register`, place `wand` | A row in **Attachments and tools**, behind the ≡ button |
 | A button beside the message box | `actions.register`, place `input` | A row in the same menu |
 | A button on every message | `actions.register`, place `message` | A row in the menu of a long-pressed message |
 | A question, or a choice of buttons | `Popup` | A dialog of the app, or your popup over the chat |

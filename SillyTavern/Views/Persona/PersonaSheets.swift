@@ -35,7 +35,7 @@ struct PersonaPage: View {
             }
             RowGroup {
                 SillyTavernRow(
-                    title: "Manage personas in SillyTavern", subtitle: "Descriptions, pictures, lorebooks and backups",
+                    title: "Persona Management",
                     systemImage: "person.crop.circle", panel: "Persona Management"
                 )
             }
@@ -44,18 +44,18 @@ struct PersonaPage: View {
 
     @ViewBuilder private func locks(for persona: STPersona) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            RowGroup(title: "Use \(persona.name)") {
+            RowGroup(title: "Connections") {
                 if let subject, let thread {
-                    ToggleRow(title: "In this chat", subtitle: thread.chatId, isOn: lock(.chat, persona, persona.inChat))
+                    ToggleRow(title: "Chat", subtitle: thread.chatId, isOn: lock(.chat, persona, persona.inChat))
                         .accessibilityIdentifier("persona-lock-chat")
                     ToggleRow(
-                        title: "With \(runtime.name(of: subject))",
-                        subtitle: subject.isGroup ? "Every chat with this group" : "Every chat with this character",
+                        title: subject.isGroup ? "Group" : "Character",
+                        subtitle: runtime.name(of: subject),
                         isOn: lock(.character, persona, persona.withSubject)
                     )
                     .accessibilityIdentifier("persona-lock-character")
                 }
-                ToggleRow(title: "By default", subtitle: "Wherever nothing else is set", isOn: lock(.byDefault, persona, persona.isDefault))
+                ToggleRow(title: "Default", subtitle: "Chats without another connection", isOn: lock(.byDefault, persona, persona.isDefault))
                     .accessibilityIdentifier("persona-lock-default")
             }
             if let subject {
@@ -76,9 +76,9 @@ struct PersonaPage: View {
     }
 
     private func orderNote(_ subject: STSubject) -> String {
-        let order = "The chat’s persona comes first, then the \(subject.isGroup ? "group" : "character")’s, then your default."
+        let order = "Priority: chat, \(subject.isGroup ? "group" : "character"), default."
         let connected = runtime.personas.list.filter(\.withSubject).count
-        return connected > 1 && runtime.personas.asks ? "\(order) \(runtime.name(of: subject)) has \(connected) personas, so a new chat asks which one." : order
+        return connected > 1 && runtime.personas.asks ? "\(order) New chats ask which of the \(connected) connected personas to use." : order
     }
 
     private func badges(of persona: STPersona) -> [PersonaRow.Badge] {
@@ -105,8 +105,8 @@ struct PersonaAskSheet: View {
     var body: some View {
         // Kept while the sheet leaves, when the question is already answered.
         let choices = runtime.personas.list.filter { runtime.personaAsk?.personas.contains($0.avatar) ?? $0.withSubject }
-        PaletteSheet(title: "Who are you here?", closeLabel: "None") {
-            Text("\(runtime.name(of: subject)) has several personas connected. Pick one for this chat.")
+        PaletteSheet(title: "Select Persona", closeLabel: "None") {
+            Text("Multiple personas are connected to \(runtime.name(of: subject)). Select a persona to use for this chat.")
                 .font(palette.font(.body))
                 .foregroundStyle(palette.secondary)
                 .padding(.horizontal, 4)
@@ -120,7 +120,7 @@ struct PersonaAskSheet: View {
                 }
             }
             RowGroup {
-                ToggleRow(title: "Remember for this chat", subtitle: "Otherwise it asks again next time", isOn: $remember)
+                ToggleRow(title: "Lock to this chat", isOn: $remember)
             }
         }
         .presentationDetents([.medium, .large])
@@ -187,16 +187,16 @@ extension STRuntime {
     /// Why this persona speaks, in a line. In Settings no chat counts, only the default.
     func personaReason(for subject: STSubject?) -> String {
         guard let subject else {
-            return personas.active?.isDefault == true ? "Your default persona" : "In use now"
+            return personas.active?.isDefault == true ? "Default persona" : "Selected"
         }
         switch personas.reason ?? .unlocked {
         case .chat: return "Locked to this chat"
         case .subject: return "Connected to \(name(of: subject))"
-        case .byDefault: return "Your default persona"
-        case .unlocked: return "In use now"
+        case .byDefault: return "Default persona"
+        case .unlocked: return "Selected"
         case .temporary(let next):
-            guard let next else { return "Only for now. SillyTavern asks again the next time this chat opens." }
-            return "Only for now. \(next) is back the next time this chat opens."
+            guard let next else { return "Temporary. Asks again when the chat is reopened." }
+            return "Temporary. Switches back to \(next) when the chat is reopened."
         }
     }
 }

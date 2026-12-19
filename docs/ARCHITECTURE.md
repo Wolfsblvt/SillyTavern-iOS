@@ -73,7 +73,7 @@ Long histories load the way SillyTavern loads them, with its Show more messages.
 
 **A group's turn goes on in the background.** SillyTavern writes the next member's prompt only once it has the reply before it, so the page has to run in between. When iOS wakes the app for a finished reply, the app asks for background time and calls the page, which answers once nothing is being written any longer (`untilQuiet`). WebKit keeps a page nobody sees running while the app waits for such an answer, for about 30 seconds. In that time the page takes the reply over, SillyTavern saves the chat and asks for the next one, and iOS waits for that one too. An automatic continue and extensions that react to a reply get the same chance. The first half minute after leaving works the same way. This goes on with notifications turned off as well.
 
-Generated pictures take the same way: SillyTavern lists them with the pending replies, as `kind: "image"` ([SillyTavern#6448](https://github.com/SillyTavern/SillyTavern/pull/6448)), and the notification says "The picture is ready".
+Generated pictures take the same way: SillyTavern lists them with the pending replies, as `kind: "image"` ([SillyTavern#6448](https://github.com/SillyTavern/SillyTavern/pull/6448)), and the notification says "The image is ready".
 
 Its limits: iOS may put off a wait that starts in the background, such as the one for a group's second member, and lets the app wake up less often the more it does so; only what this app requested; nothing after the user swipes the app away in the app switcher, as iOS then cancels its downloads; nothing while the phone can't reach the server. A connection that fails for good is not reported as a failed reply.
 

@@ -34,27 +34,26 @@ private struct SettingsPage: View {
             RowGroup(title: "Appearance") {
                 SegmentRow(title: "Look", selection: $settings.look, options: [(.sillyTavern, "SillyTavern theme"), (.system, "iOS")])
                 if settings.look == .sillyTavern {
-                    SillyTavernRow(title: "Theme", subtitle: "Colours, background and fonts from your SillyTavern", systemImage: "paintpalette", panel: "User Settings")
-                    SillyTavernRow(title: "Chat style · \(chatStyle)", subtitle: "From SillyTavern", systemImage: "text.bubble", panel: "User Settings")
+                    SillyTavernRow(title: "Theme", systemImage: "paintpalette", panel: "User Settings")
+                    SillyTavernRow(title: "Chat Style · \(chatStyle)", systemImage: "text.bubble", panel: "User Settings")
                 } else {
                     SegmentRow(title: "Theme", selection: $settings.themeMode, options: [(.system, "System"), (.light, "Light"), (.dark, "Dark")])
                 }
-                SillyTavernRow(title: "Avatars · \(avatarStyle)", subtitle: "From SillyTavern, for every avatar", systemImage: "person.crop.square", panel: "User Settings")
+                SillyTavernRow(title: "Avatar Style · \(avatarStyle)", systemImage: "person.crop.square", panel: "User Settings")
                 SegmentRow(title: "Character stage", selection: $settings.stage, options: [(.onDemand, "On demand"), (.always, "Always")])
-                ToggleRow(title: "Avatar and name on every message", subtitle: "Groups always show them", isOn: $settings.avatarsOnEveryMessage)
+                ToggleRow(title: "Show avatar and name on every message", subtitle: "Always on in groups", isOn: $settings.avatarsOnEveryMessage)
                 HStack(spacing: 12) {
                     Image(systemName: "textformat.size").frame(width: 24).foregroundStyle(palette.secondary)
-                    RowText(title: "Text size", subtitle: "Follows the iOS text size setting")
+                    RowText(title: "Text size", subtitle: "Uses the iOS text size")
                 }
                 .padding(.horizontal, 16)
                 .frame(minHeight: 48)
             }
 
             RowGroup(title: "Reading") {
-                ToggleRow(title: "Colour quoted speech", isOn: $settings.colourQuotes)
+                ToggleRow(title: "Color quoted text", isOn: $settings.colourQuotes)
                 ToggleRow(
-                    title: "Follow the reply while it streams",
-                    subtitle: "Scrolling up pauses it. SillyTavern’s Auto-scroll setting.",
+                    title: "Auto-scroll Chat",
                     isOn: Binding(
                         get: { runtime.snapshot?.autoScroll ?? true },
                         set: { value in Task { await runtime.setAutoScroll(value) } }
@@ -63,8 +62,8 @@ private struct SettingsPage: View {
             }
 
             RowGroup(title: "Gestures") {
-                ToggleRow(title: "Left edge goes back", subtitle: "The back button is always there too", isOn: $settings.edgeBack)
-                ToggleRow(title: "Drag the last reply to change swipe", isOn: $settings.dragToSwipe)
+                ToggleRow(title: "Swipe from the left edge to go back", isOn: $settings.edgeBack)
+                ToggleRow(title: "Drag the last reply to swipe", isOn: $settings.dragToSwipe)
             }
 
             RowGroup(title: "Server") {
@@ -85,11 +84,9 @@ private struct SettingsPage: View {
 
             RowGroup(title: "SillyTavern") {
                 SillyTavernRow(title: "Open full SillyTavern", systemImage: "globe", panel: nil)
-                SillyTavernRow(title: "User settings", systemImage: "gearshape", panel: "User Settings")
+                SillyTavernRow(title: "User Settings", systemImage: "gearshape", panel: "User Settings")
                 SillyTavernRow(title: "Extensions", systemImage: "square.grid.2x2", panel: "Extensions")
             }
-
-            FinePrint(text: "Settings here belong to this app. Everything else, from presets to lorebooks, lives in SillyTavern and is one tap away.")
         }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -98,7 +95,7 @@ private struct SettingsPage: View {
         switch runtime.phase {
         case .ready: "Connected"
         case .reconnecting, .loading: "Reconnecting"
-        default: "Not reachable"
+        default: "Not connected"
         }
     }
 
@@ -128,10 +125,10 @@ private struct NotificationRows: View {
     var body: some View {
         @Bindable var settings = settings
         RowGroup(title: "Notifications") {
-            ToggleRow(title: "Reply finished", subtitle: "Or a picture, when you’ve left the app", isOn: $settings.notifyReplies)
-            ToggleRow(title: "Generation failed", subtitle: "When you’ve left the app", isOn: $settings.notifyFailures)
+            ToggleRow(title: "Reply or image finished", subtitle: "While the app is in the background", isOn: $settings.notifyReplies)
+            ToggleRow(title: "Generation failed", subtitle: "While the app is in the background", isOn: $settings.notifyFailures)
             if wanted && notifications.permission == .denied {
-                RowButton(title: "Turned off in iOS Settings. Change", systemImage: "bell.slash", tinted: true) {
+                RowButton(title: "Enable in iOS Settings", systemImage: "bell.slash", tinted: true) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
                 }
             } else if wanted && notifications.permission == .notDetermined {
@@ -177,7 +174,7 @@ private struct ServerPage: View {
                 }
                 .padding(16)
                 .accessibilityElement(children: .combine)
-                RowButton(title: "Reconnect now", systemImage: "arrow.clockwise", tinted: true) {
+                RowButton(title: "Reconnect", systemImage: "arrow.clockwise", tinted: true) {
                     runtime.reconnect()
                 }
                 RowButton(title: "Sign out", systemImage: "person.crop.circle.badge.xmark") {
@@ -193,13 +190,13 @@ private struct ServerPage: View {
                         model.switchTo(server)
                     }
                 }
-                RowButton(title: "Add a server", systemImage: "plus", tinted: true) {
+                RowButton(title: "Add server", systemImage: "plus", tinted: true) {
                     closeSheet?()
                     model.leaveServer()
                 }
             }
 
-            FinePrint(text: "The app keeps the address and your session on this device. Your chats, characters and settings stay on the server.")
+            FinePrint(text: "The address and session are stored on this device.")
         }
         .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog("Sign out of \(runtime.profile.name)?", isPresented: $confirmSignOut, titleVisibility: .visible) {
@@ -208,7 +205,7 @@ private struct ServerPage: View {
                 Task { await model.signOut() }
             }
         } message: {
-            Text("The app forgets this server's session and saved password on this device. Nothing changes on the server.")
+            Text("The session and password stored on this device will be deleted.")
         }
     }
 
@@ -224,7 +221,7 @@ private struct ServerPage: View {
         switch runtime.phase {
         case .ready: "Connected · SillyTavern \(runtime.snapshot?.version ?? "")"
         case .reconnecting, .loading: "Reconnecting…"
-        default: "Not reachable right now"
+        default: "Not connected"
         }
     }
 }
