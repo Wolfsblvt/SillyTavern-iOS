@@ -227,6 +227,19 @@ export function searchbarHTML() {
       <button class="done" data-act="search-done">Done</button></div>`;
 }
 
+// What extensions keep in view: the first line, or all of them unfolded. A single line is used by a tap.
+export function linesHTML(chat) {
+    const all = chat?.lines ?? []; if (!all.length) return '';
+    const row = (l, inner, cls = '') => (l.say ? `<button class="line ${cls}" data-act="say" data-say="${l.say}">${inner}${icon('chevR', 'chev')}</button>` : `<div class="line ${cls}">${inner}</div>`);
+    if (state.linesOpen) {
+        return `<div class="lines open"><div class="all">${all.map((l) => row(l, `${icon(l.icon)}<span class="grow"><small>${l.from}</small>${l.text}</span>`)).join('')}</div>
+          <button class="fold" data-act="lines" aria-label="Show only one line">${icon('chevU')}</button></div>`;
+    }
+    const [first] = all; const text = `${icon(first.icon)}<span class="grow one">${first.text}</span>`;
+    return `<div class="lines">${all.length === 1 ? row(first, text)
+        : `<button class="line" data-act="lines" aria-label="${first.from}: ${first.text}, and ${all.length - 1} more">${text}<span class="more">+${all.length - 1}${icon('chevD')}</span></button>`}</div>`;
+}
+
 export function chatPane(chat) {
     const id = subjectId(chat); const s = subject(id); const c = stageChar(chat); const f = form();
     const backLabel = state.stack.length > 1 ? 'Back' : state.tab === 'library' ? 'Library' : 'Chats';
@@ -245,7 +258,7 @@ export function chatPane(chat) {
         <div class="tools">${f === 'wide' ? `<span class="sideswitch" role="group" aria-label="Beside the chat">${sw('stage', 'portrait', 'Show the character')}${sw('list', 'sidebar', 'Show the chat list')}${sw('off', 'wide', 'Wider text')}</span>` : ''}
           ${f === 'xl' ? `<button class="tool" data-act="toggle-stage" aria-pressed="${state.showStage}" aria-label="Show or hide the character">${icon('portrait')}</button>` : ''}
           <button class="tool" data-act="ai" aria-label="Model and sampler">${icon('sliders')}</button></div></header>
-      <div class="under">${searchbarHTML()}${netbar()}</div>
+      <div class="under">${searchbarHTML()}${netbar()}${linesHTML(chat)}</div>
       <section class="transcript ${chat.group || state.settings.avatars ? 'heads' : ''}" data-scroll="chat" aria-label="Messages">${transcriptHTML(chat)}</section>
       <button class="latest" data-act="latest">${icon('chevD')}Latest</button>
       <div class="dock">${dockHTML(chat)}</div>

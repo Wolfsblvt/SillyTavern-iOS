@@ -288,6 +288,18 @@ mark.cur { background: var(--tint); color: var(--on-tint); }
 .app[data-theme="light"] .sideswitch button[aria-pressed="true"] { background: #fff; }
 .sideswitch .i { width: 19px; height: 19px; }
 .under { grid-area: under; min-width: 0; }
+.lines { display: flex; align-items: flex-start; background: var(--bg2); border-bottom: .5px solid var(--sep); font-size: var(--t14); }
+.lines .all { flex: 1; min-width: 0; max-height: 260px; overflow-y: auto; scrollbar-width: none; }
+.lines .line { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 9px; padding: 6px 16px; text-align: left; color: var(--label); }
+.lines .line .i { width: 18px; height: 18px; flex: none; color: var(--label2); }
+.lines .line .chev { width: 13px; height: 13px; color: var(--label3); }
+.lines .line + .line { border-top: .5px solid var(--sep); }
+.lines .one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lines small { display: block; font-size: var(--t12); color: var(--label2); }
+.lines .more { display: inline-flex; align-items: center; gap: 3px; font-size: var(--t12); color: var(--label2); }
+.lines .more .i, .lines .fold .i { width: 13px; height: 13px; stroke-width: 2.4; }
+.lines .fold { width: 44px; height: 44px; display: grid; place-items: center; color: var(--label2); flex: none; }
+.app[data-look="st"] .lines { background: var(--st-blur); backdrop-filter: blur(var(--st-blur-px)); border-bottom: var(--panel-line); }
 .searchbar { display: flex; align-items: center; gap: 2px; padding: 2px 8px 8px 12px; }
 .searchbar .searchfield { flex: 1; margin: 0; }
 .searchbar .scount { font-size: var(--t13); color: var(--label2); font-variant-numeric: tabular-nums; padding: 0 6px; white-space: nowrap; }

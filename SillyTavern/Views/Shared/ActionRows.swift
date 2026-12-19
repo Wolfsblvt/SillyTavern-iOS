@@ -30,6 +30,8 @@ struct ActionRows: View {
 struct ActionSheet<Overview: View>: View {
     /// The message whose buttons to show, or nil for the chat's.
     var ref: Int?
+    /// Starts with this submenu, when something other than a sheet opened it.
+    var opened: STActionMenu?
     var title: String
     let close: () -> Void
     @ViewBuilder let overview: (ActionRows) -> Overview
@@ -40,8 +42,8 @@ struct ActionSheet<Overview: View>: View {
 
     var body: some View {
         ZStack {
-            if let menu = menus.last {
-                PaletteSheet(title: menu.title, back: back) {
+            if let menu = menus.last ?? opened {
+                PaletteSheet(title: menu.title, back: menus.isEmpty ? nil : back) {
                     ActionRows(actions: menu.items, use: use)
                 }
                 .id(menus.count)
@@ -51,10 +53,10 @@ struct ActionSheet<Overview: View>: View {
             }
         }
         .allowsHitTesting(!isUsing)
-        .task { actions = await runtime.actions(ref: ref) }
+        .task { if opened == nil { actions = await runtime.actions(ref: ref) } }
         .onDisappear {
             // Swiped away with a submenu open: it folds up in the page too.
-            if !menus.isEmpty { Task { await runtime.closeActionMenus(all: true) } }
+            if opened != nil || !menus.isEmpty { Task { await runtime.closeActionMenus(all: true) } }
         }
     }
 

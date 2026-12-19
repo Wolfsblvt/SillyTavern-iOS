@@ -40,6 +40,18 @@ struct STActionMenu: Equatable, Sendable {
     var items: [STAction]
 }
 
+/// A short text an extension keeps in view, such as the current task. The texts are shown, never interpreted.
+struct STStatusLine: Decodable, Equatable, Identifiable, Sendable {
+    var id: String
+    /// What the line is about, usually the extension's name.
+    var label: String
+    var text: String
+    /// Drawn by the page, as for a button.
+    var icon: Data?
+    /// A tap does something.
+    var runs: Bool
+}
+
 /// A movable panel of SillyTavern or an extension, such as the Gallery. Its content stays in the page.
 struct STPanel: Decodable, Equatable, Sendable {
     var title: String

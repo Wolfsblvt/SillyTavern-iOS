@@ -24,6 +24,7 @@ The app runs the real SillyTavern page, so extensions load and run as they do in
 | Buttons on a message (the "…" menu) | Rows in the native message menu (needs [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)) |
 | Movable panels | Fill the area below a title bar of the app, however they were opened |
 | A bar above the chat, such as Top Info Bar's | **Hidden** |
+| A short text it wants to keep in view | On a line below the header, see [Status lines](#status-lines) (needs [#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)) |
 | Drawers in the top bar, settings | In full SillyTavern. A button that opens a drawer takes the user there |
 
 Full SillyTavern always has everything.
@@ -91,7 +92,7 @@ Many entries don't finish with the tap. These are the cases found in real extens
 | A file picker | Generate Caption, Embed file or image | The menu closes first, then the picker opens, because iOS can't present it over a closing sheet |
 | A drawer of SillyTavern | None of the six | Full SillyTavern, with that drawer open |
 
-The app waits up to 0.3 seconds to see which it is. A panel or popup that takes longer still comes up when it opens, and a window does for another three seconds. A submenu that takes longer is missed.
+The app waits up to 0.3 seconds to see which it is. A panel or popup that takes longer still comes up when it opens, and a window does for another three seconds. A submenu that takes longer is missed; full SillyTavern has it.
 
 ### The panel view
 
@@ -99,9 +100,15 @@ A panel stays in the page, because its content is alive there and can't move to 
 
 It works for everything in SillyTavern's layer for movable panels, including its own, such as Author's Note. Settings blocks and a bar above the chat could use the same view later.
 
+### Status lines
+
+Some extensions have one thing worth seeing all the time, such as Objective's current task. An extension gives SillyTavern a short text with a label, and optionally an icon and something to do on a tap. SillyTavern shows it above its chat input, so every user gains from it, and the app shows the same lines below its header ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456), open). A tap can lead to everything a button can. Lines appear once SillyTavern has opened the chat.
+
+Wolf chose the place from three rendered alternatives ([D21](DECISIONS.md#d21--status-lines-sit-below-the-header-2026-12-19)). There are no progress bars, badges or priorities until a real extension needs one. Objective would be the first to use it.
+
 ### Extensions that want to adapt
 
-An extension can ask which interface it runs in and which places that interface shows. Until core offers that, `body.st-companion` marks the companion view, and `--st-companion-top` and `--st-companion-bottom` give the height of the native header and composer. The app keeps these three names stable.
+No extension has needed more than a marker so far, so core has no call that tells an extension which interface it runs in. `body.st-companion` marks the companion view, and `--st-companion-top` and `--st-companion-bottom` give the height of the native header and composer. The app keeps these three names stable.
 
 ### What was checked
 
@@ -115,7 +122,9 @@ On 2026-12-18, in Chromium and WebKit on a desktop, with SillyTavern's built-in 
 - SillyTavern also marks the containers around wand entries as buttons, so only the innermost entries count. Otherwise "Translate Chat" and "Translate Input" become one dead row.
 - WebKit reports outdated styles for elements inside `display: none`, so the page keeps its layer of panels laid out but invisible.
 
-Later that day, with five widely used extensions in their current versions, in Chromium and partly in WebKit (marked):
+On 2026-12-19, status lines in Chromium and WebKit with the test extension: both lines arrive with their icons, quick changes end with the newest text, a tap opens a window in the panel view or a submenu, and a line that is gone is refused.
+
+On 2026-12-18 as well, with five widely used extensions in their current versions, in Chromium and partly in WebKit (marked):
 
 | Extension | Result |
 | --- | --- |
@@ -139,13 +148,17 @@ A new *kind* of native place, such as a widget, still needs an app update.
 - **No native device access for extensions.** The layer covers menus and page content. Apple's [App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/), 4.7.2, don't let an app expose native platform APIs to such software without Apple's permission. It also keeps the bridge's rule that an extension gains nothing beyond what the page can already do ([Architecture](ARCHITECTURE.md)).
 - **Extensions belong to the user's server.** The app is a client for the SillyTavern the user runs, with whatever they installed there, like apps for other self-hosted servers. It neither offers nor lists extensions itself.
 - Labels and icons from extensions are untrusted text: shown, never interpreted.
+- **Loading is not working.** That an extension loads without errors says nothing about its functions. Only the results under [What was checked](#what-was-checked) are claims, and only for what was tried.
+- **Silent writes to the chat box are missed.** The app's draft follows the page when the text changes through an event, a Quick Reply or full SillyTavern. An extension that sets the text without an event goes unnoticed.
+- **An older SillyTavern** that lacks only these parts keeps the conversation, without the native popups and rows. One older than the [minimum](DEVELOPMENT.md#minimum-sillytavern) gets full SillyTavern instead. No automated test covers either yet.
 
 ## Order
 
 1. **Popups:** the events are merged with [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433). The app draws the plain ones and brings the others to the front.
 2. **Actions in core:** merged with [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434). Moving SillyTavern's built-in extensions over is optional, because the list has their buttons already.
 3. **Extension rows in the app's menus,** with submenus and the panel view: built.
-4. **The interface question in core,** and a page for extension authors.
-5. **Test widely used extensions** and publish what works. The first five are above.
+4. **Status lines:** the app's side is built, the SillyTavern part is open ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)). Then Objective as the first user.
+5. **A page for extension authors.**
+6. **Test widely used extensions** and publish what works. The first five are above.
 
 The app's CI can test against an open core pull request before it is merged ([Development](DEVELOPMENT.md)).

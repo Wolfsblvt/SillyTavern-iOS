@@ -177,3 +177,15 @@ The SillyTavern look, the iOS look, all themes, text sizes and every function st
 **Standing:** Tala's choice of route within D04, on 2026-12-18. Wolf had asked for a focus on generation while the app is minimized. D04's push sender remains open and unbuilt.
 
 **Current consequence:** Nothing arrives after the user swipes the app away, or while the phone can't reach the server. The notification never shows the reply's text. The design's third switch, "only when I've left the chat", has no case yet: SillyTavern doesn't change chats while it writes, so the two switches say "when you've left the app".
+
+## D21 — Status lines sit below the header (2026-12-19)
+
+**Decision:** A short text an extension keeps in view shows on one line below the chat's header. Several fold into that line and unfold on a tap.
+
+**Why:** Such a text is there to be seen while reading, and the bottom already has the swipe bar, Quick Replies and the composer.
+
+**Alternatives:** A line above the composer is closer to the thumb, but adds a third row there and goes away while typing. A sign in the header takes no room, but shows its text only after a tap.
+
+**Standing:** Wolf chose it on 2026-12-19 from rendered alternatives of all three: "Below the header". It adds to the design he ratified on 2026-12-17.
+
+**Current consequence:** The lines come from SillyTavern's own list ([SillyTavern#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)), so the web interface shows them too. Without it the app has none.

@@ -84,6 +84,8 @@ final class STRuntime: NSObject {
     private(set) var popup: STPopup?
     /// The panel that opened in the page, in place of the chat.
     private(set) var panel: STPanel?
+    /// What extensions keep in view, in SillyTavern's order. The page sends them again after it loaded again.
+    private(set) var statusLines: [STStatusLine] = []
     private(set) var theme: STTheme = .fallback
     private(set) var recentChats: [STRecentChat] = []
     private(set) var recentChatsLoaded = false
@@ -512,6 +514,11 @@ final class STRuntime: NSObject {
             if let envelope = try? decoder.decode(STBridgeEnvelope<STPersonas>.self, from: data) {
                 personas = envelope.payload
             }
+        case "statusLines":
+            struct Lines: Decodable, Sendable { var lines: [STStatusLine] }
+            if let envelope = try? decoder.decode(STBridgeEnvelope<Lines>.self, from: data) {
+                statusLines = envelope.payload.lines
+            }
         case "personaAsk":
             struct Question: Decodable, Sendable { var ask: STPersonaAsk? }
             if let envelope = try? decoder.decode(STBridgeEnvelope<Question>.self, from: data) {
@@ -613,11 +620,21 @@ final class STRuntime: NSObject {
 
     /// Uses a button and says what it opened; nil if that failed.
     func use(_ action: STAction) async -> STActionResult? {
+        await runAction(["key": action.key])
+    }
+
+    /// Uses a status line and says what it opened; nil if that failed.
+    func use(_ line: STStatusLine) async -> STActionResult? {
+        await runAction(["line": line.id])
+    }
+
+    private func runAction(_ target: [String: Any]) async -> STActionResult? {
         guard let thread = chat.thread else { return nil }
         // Some work with the text in the chat box.
         await shareDraft(of: thread)
         do {
-            return try await bridge.call("runAction", ["key": action.key, "thread": thread.arguments], as: STActionResult.self)
+            let args = target.merging(["thread": thread.arguments]) { _, new in new }
+            return try await bridge.call("runAction", args, as: STActionResult.self)
         } catch {
             notice = error.localizedDescription
             return nil
