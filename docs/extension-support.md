@@ -2,7 +2,7 @@
 
 ## Meaning
 
-This document says how SillyTavern extensions fare in the app today, and how the app will support them without an app update for each one. Wolf set the direction on 2026-12-18 and had the two SillyTavern parts built the same day: the popup events ([#6433](https://github.com/SillyTavern/SillyTavern/pull/6433)) and the actions API ([#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)), both merged into `staging`. The app side uses both: native popups, rows for extensions' buttons with submenus, and a view for their panels. Its page side is checked in desktop WebKit and Chromium; [Development](DEVELOPMENT.md) says what the simulator tests cover.
+This document says how SillyTavern extensions fare in the app today, and how the app will support them without an app update for each one. Authors find what to do in the [guide](extension-guide.md). Wolf set the direction on 2026-12-18 and had the two SillyTavern parts built the same day: the popup events ([#6433](https://github.com/SillyTavern/SillyTavern/pull/6433)) and the actions API ([#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)), both merged into `staging`. The app side uses both: native popups, rows for extensions' buttons with submenus, and a view for their panels. The page side of this is checked in desktop WebKit and Chromium; [Development](DEVELOPMENT.md) says what the simulator tests cover.
 
 Wolf: "SillyTavern thrives on the ecosystem of extensions. That means people use tons of them. Some will work out of the gate with the app. Some might not. We should build an API/connector layer for extensions to work with the iOS app, without us having to update the iOS app itself."
 
@@ -158,7 +158,7 @@ A new *kind* of native place, such as a widget, still needs an app update.
 2. **Actions in core:** merged with [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434). Moving SillyTavern's built-in extensions over is optional, because the list has their buttons already.
 3. **Extension rows in the app's menus,** with submenus and the panel view: built.
 4. **Status lines:** the app's side is built, the SillyTavern part is open ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)). Objective is the first to use it ([Extension-Objective#18](https://github.com/SillyTavern/Extension-Objective/pull/18), open): its current task, and a tap opens its window.
-5. **A page for extension authors.**
+5. **A page for extension authors:** the [guide](extension-guide.md), with an example that the simulator tests use. It should move to SillyTavern's own documentation once the app is released.
 6. **Test widely used extensions** and publish what works. The first five are above.
 
 The app's CI can test against an open core pull request before it is merged ([Development](DEVELOPMENT.md)).
