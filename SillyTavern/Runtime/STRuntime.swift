@@ -15,13 +15,15 @@ enum ConnectionFailure: Equatable, Sendable {
     case notSillyTavern(String)
     /// The page loaded but the companion adapter never reported ready.
     case adapterTimeout
+    /// The companion adapter stopped with an error while it started.
+    case adapterFailed(String)
     /// This SillyTavern lacks APIs the app needs; it has to be updated.
     case outdated(version: String?, missing: [String])
 
     /// The server's own page is there; only the app's screens can't work with it.
     var leavesThePageUsable: Bool {
         switch self {
-        case .adapterTimeout, .outdated: true
+        case .adapterTimeout, .adapterFailed, .outdated: true
         case .unreachable, .refused, .notSillyTavern: false
         }
     }
@@ -497,10 +499,14 @@ final class STRuntime: NSObject {
         case "unsupported":
             // The user already chose full SillyTavern; it says this again whenever it loads.
             guard phase != .fullOnly else { return }
-            struct Unsupported: Decodable, Sendable { var version: String?; var missing: [String] }
+            struct Unsupported: Decodable, Sendable { var version: String?; var missing: [String]; var error: String? }
             readyTimeout?.cancel()
             let payload = (try? decoder.decode(STBridgeEnvelope<Unsupported>.self, from: data))?.payload
-            phase = .failed(.outdated(version: payload?.version, missing: payload?.missing ?? []))
+            if let error = payload?.error {
+                phase = .failed(.adapterFailed(error))
+            } else {
+                phase = .failed(.outdated(version: payload?.version, missing: payload?.missing ?? []))
+            }
         case "background":
             struct Background: Decodable, Sendable { var url: String? }
             if let envelope = try? decoder.decode(STBridgeEnvelope<Background>.self, from: data) {
@@ -1046,6 +1052,8 @@ final class STRuntime: NSObject {
     func openFullOnly() {
         guard case .failed(let failure) = phase, failure.leavesThePageUsable else { return }
         phase = .fullOnly
+        // If the app's start gets through after all, the user stays where they are and can go back to the app.
+        presentation = .full
     }
 
     func closeFull() {

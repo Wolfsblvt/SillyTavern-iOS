@@ -104,7 +104,7 @@ It works for everything in SillyTavern's layer for movable panels, including its
 
 Some extensions have one thing worth seeing all the time, such as Objective's current task. An extension gives SillyTavern a short text with a label, and optionally an icon and something to do on a tap. SillyTavern shows it above its chat input, so every user gains from it, and the app shows the same lines below its header ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456), open). A tap can lead to everything a button can. Lines appear once SillyTavern has opened the chat.
 
-Wolf chose the place from three rendered alternatives ([D21](DECISIONS.md#d21--status-lines-sit-below-the-header-2026-12-19)). There are no progress bars, badges or priorities until a real extension needs one. Objective would be the first to use it.
+Wolf chose the place from three rendered alternatives ([D21](DECISIONS.md#d21--status-lines-sit-below-the-header-2026-12-19)). There are no progress bars, badges or priorities until a real extension needs one. Objective's current task is the first ([Extension-Objective#18](https://github.com/SillyTavern/Extension-Objective/pull/18), open).
 
 ### Extensions that want to adapt
 
@@ -157,7 +157,7 @@ A new *kind* of native place, such as a widget, still needs an app update.
 1. **Popups:** the events are merged with [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433). The app draws the plain ones and brings the others to the front.
 2. **Actions in core:** merged with [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434). Moving SillyTavern's built-in extensions over is optional, because the list has their buttons already.
 3. **Extension rows in the app's menus,** with submenus and the panel view: built.
-4. **Status lines:** the app's side is built, the SillyTavern part is open ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)). Then Objective as the first user.
+4. **Status lines:** the app's side is built, the SillyTavern part is open ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)). Objective is the first to use it ([Extension-Objective#18](https://github.com/SillyTavern/Extension-Objective/pull/18), open): its current task, and a tap opens its window.
 5. **A page for extension authors.**
 6. **Test widely used extensions** and publish what works. The first five are above.
 

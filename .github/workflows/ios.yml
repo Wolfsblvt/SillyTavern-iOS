@@ -48,6 +48,8 @@ jobs:
           # A core pull request the app needs before it merges goes here as well: staging pull/<number>/head
           # 6448 contains 6439, 6441, 6445 and 6447.
           ST_BRANCHES: staging pull/6448/head pull/6456/head
+          # Stays at a release without the core changes the app needs, also after newer ones are out.
+          ST_OLD: 1.19.1
 
       - name: Test on the simulator
         # Below the job's timeout, so a stuck run still keeps its log and results.
@@ -55,6 +57,7 @@ jobs:
         run: ./scripts/ci-ios.sh ${{ matrix.family }}
         env:
           ST_SERVER_URL: http://127.0.0.1:8011
+          ST_OLD_SERVER_URL: http://127.0.0.1:8012
 
       - name: Keep the test results and screenshots
         if: always()

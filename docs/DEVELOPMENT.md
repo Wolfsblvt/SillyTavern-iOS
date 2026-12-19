@@ -17,7 +17,7 @@ The one root command builds the app without signing and runs its unit and UI tes
 ./scripts/ci-ios.sh
 ```
 
-Results land in `artifacts/test/`: the `.xcresult` bundle, the build log and the UI tests' screenshots in `screenshots/`. With `ST_SERVER_URL` set to a test SillyTavern, the UI tests run the connected journey on each device in turn: the server's chats, a conversation, a sent message and its streamed reply in SillyTavern's transcript, then full SillyTavern and back on the same page, a group chat where Who answers next picks a member, a character card file that opens with the app and is imported, and a reply, a group's two replies and a picture that end while the app is in the background. The mock model takes its time for messages with "take your time" (100 seconds) or "take a minute". Without it they check only the connect screen. To get that SillyTavern on a Mac, run `./testing/fixtures/serve-sillytavern.sh` first: it clones SillyTavern with the [core changes the app needs](#minimum-sillytavern) into a temporary folder, prepares it with `prepare-sillytavern.mjs`, starts it on port 8011 with the mock model and seeds the synthetic content.
+Results land in `artifacts/test/`: the `.xcresult` bundle, the build log and the UI tests' screenshots in `screenshots/`. With `ST_OLD_SERVER_URL` set to a SillyTavern that is too old for the app, they check that the app says so and that full SillyTavern works there. With `ST_SERVER_URL` set to a test SillyTavern, the UI tests run the connected journey on each device in turn: the server's chats, a conversation, a sent message and its streamed reply in SillyTavern's transcript, then full SillyTavern and back on the same page, a group chat where Who answers next picks a member, a character card file that opens with the app and is imported, and a reply, a group's two replies and a picture that end while the app is in the background. The mock model takes its time for messages with "take your time" (100 seconds) or "take a minute". Without it they check only the connect screen. To get that SillyTavern on a Mac, run `./testing/fixtures/serve-sillytavern.sh` first: it clones SillyTavern with the [core changes the app needs](#minimum-sillytavern) into a temporary folder, prepares it with `prepare-sillytavern.mjs`, starts it on port 8011 with the mock model and seeds the synthetic content.
 
 Without a Mac, the [`ios.yml`](../.github/workflows/ios.yml) workflow does both on GitHub's macOS runners, with one runner for the iPhone and one for the iPad, for every pull request and every push to `main`. Changes only to `docs/` or Markdown files don't start it. To run it on a branch without a pull request:
 
@@ -37,7 +37,7 @@ The run keeps `artifacts/test/` as the artifacts `ios-test-results-phone` and `i
 
 The workflow's `device` job runs it with the run number as the build number and keeps the IPA as the `sillytavern-unsigned` artifact for seven days, with its SHA-256 in the run summary. The [Wolf Ops first-party signing lane](https://github.com/Wolfsblvt/wolf-ops/blob/main/services/ios-install/README.md#wolfs-own-apps) fetches that artifact from a successful run, signs it for Wolf's registered devices and publishes it to his install page, as it does for Foldfinch. TestFlight goes through the same lane. This repository holds nothing signing-related and never delivers to a device.
 
-A development launch argument connects the app at startup when no server is saved yet: `-STServerURL http://127.0.0.1:8000`.
+A development launch argument connects the app at startup, whatever server was open last: `-STServerURL http://127.0.0.1:8000`.
 
 ## Layout
 
@@ -71,7 +71,7 @@ The page adapter can be exercised in any browser against that instance, without 
 
 ## Minimum SillyTavern
 
-The adapter checks for the core APIs it relies on. When they are missing, the app says that the server's SillyTavern is too old, names what is missing, and offers full SillyTavern instead. The app needs:
+The adapter checks for the core APIs it relies on. When they are missing, the app says that the server's SillyTavern is too old, names what is missing, and offers full SillyTavern instead. In that case the page does everything itself, also what the app would take over on a newer server, such as popups. An error while the app's own screens start leads to the same offer, but says that it was an error. The workflow starts the release named in `ST_OLD` as a second server, and a UI test checks this against it. The app needs:
 
 - `getContext().chatInput` and `getContext().isGenerating`, for sending and for the composer's attachments ([SillyTavern#6394](https://github.com/SillyTavern/SillyTavern/pull/6394), [#6408](https://github.com/SillyTavern/SillyTavern/pull/6408))
 - the `THEME_UPDATED` event ([SillyTavern#6395](https://github.com/SillyTavern/SillyTavern/pull/6395))

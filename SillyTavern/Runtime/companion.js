@@ -1483,14 +1483,17 @@
         ];
     }
 
+    /** The app's own screens can't work with this SillyTavern. The page is all the user has, so it does everything itself. */
+    async function giveUp({ missing = [], error = null }) {
+        let version = null;
+        try { version = (await (await fetch(moduleUrl('version'))).json())?.pkgVersion ?? null; } catch { /* unknown */ }
+        try { setPresentation({ mode: 'full' }); } catch (error) { console.warn('[companion] full presentation failed', error); }
+        post('unsupported', { version, missing, error });
+    }
+
     async function start() {
         const missing = missingApis();
-        if (missing.length) {
-            let version = null;
-            try { version = (await (await fetch(moduleUrl('version'))).json())?.pkgVersion ?? null; } catch { /* unknown */ }
-            post('unsupported', { version, missing });
-            return;
-        }
+        if (missing.length) return giveUp({ missing });
         const c = ctx();
         const types = c.eventTypes;
         const pushChat = debounce(() => post('chat', chatState()), 40);
@@ -1548,8 +1551,10 @@
             c.eventSource.on(types.PENDING_REPLIES_CHANGED, pushPending);
             pushPending();
         }
+        // Until everything is loaded the page stays whole: the user may open it when this takes too long.
+        const first = await snapshot();
         setPresentation({ mode: 'companion' });
-        post('ready', await snapshot());
+        post('ready', first);
         pushChat();
         if (types.STATUS_LINES_CHANGED) c.eventSource.on(types.STATUS_LINES_CHANGED, debounce(pushStatusLines, 40));
         pushStatusLines();
@@ -1590,7 +1595,7 @@
         eventSource.on(eventTypes.APP_READY, () => {
             clearInterval(wait);
             clearInterval(alive);
-            start().catch((error) => post('unsupported', { version: null, missing: [String(error?.message ?? error)] }));
+            start().catch((error) => giveUp({ error: String(error?.message ?? error) }));
         });
     }, 100);
 })();
