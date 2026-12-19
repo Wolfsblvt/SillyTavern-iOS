@@ -13,6 +13,8 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
     private static let patience: TimeInterval = 30 * 60
 
     @MainActor var onEnd: ((ReplyTicket, ReplyOutcome) -> Void)?
+    /// Lets the page take a reply over, for as long as the user is away.
+    @MainActor var onAnswer: (() -> Void)?
     /// Tells iOS that the app has dealt with what it was woken for.
     @MainActor var onEventsHandled: (() -> Void)?
 
@@ -48,6 +50,7 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
     @MainActor func stop() {
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
+        onAnswer = nil
     }
 
     // The session calls its delegate on the main queue.
@@ -59,7 +62,10 @@ final class ReplyWaiter: NSObject, URLSessionDownloadDelegate {
         let body = (try? Data(contentsOf: location, options: .mappedIfSafe)) ?? Data()
         let isReply = response.value(forHTTPHeaderField: ReplyRequest.answerHeader) == ticket.replyId
         guard let outcome = ReplyOutcome(status: response.statusCode, isReply: isReply, body: body) else { return }
-        MainActor.assumeIsolated { onEnd?(ticket, outcome) }
+        MainActor.assumeIsolated {
+            onEnd?(ticket, outcome)
+            onAnswer?()
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

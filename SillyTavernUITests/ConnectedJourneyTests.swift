@@ -271,12 +271,7 @@ final class ConnectedJourneyTests: XCTestCase {
         action("Raw Last Message").tap()
         XCTAssertTrue(webText(app, ["Generating an image"]).waitForExistence(timeout: 20), "No progress for the picture. On screen: \(visibleText(app))")
         keepScreenshot(app, "Picture in progress")
-        let picture = NSPredicate { app, _ in
-            // Avatars are pictures as well, but small.
-            (app as? XCUIApplication)?.webViews.images.allElementsBoundByIndex.contains { $0.frame.width > 150 } ?? false
-        }
-        let arrived = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: picture, object: app)], timeout: 60)
-        XCTAssertEqual(arrived, .completed, "The picture did not arrive. On screen: \(visibleText(app))")
+        waitForPicture(app)
         keepScreenshot(app, "Generated picture")
 
         // The test extension builds its row, menu and window itself, and listens for the end of a reply.
@@ -375,21 +370,54 @@ final class ConnectedJourneyTests: XCTestCase {
         waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 10)
 
         leave(app)
-        let words = springboard.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "The reply is ready.")).firstMatch
-        var banner = words.waitForExistence(timeout: 150)
-        if !banner {
-            // A busy runner can miss the few seconds it shows. It is still in Notification Center.
-            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0))
-            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8)))
-            banner = words.waitForExistence(timeout: 20)
-        }
-        XCTAssertTrue(banner, "No notification said that the reply is ready.")
-        words.tap()
+        openNotification([], "The reply is ready.", within: 150)
 
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 90), "The reply is not in the chat. On screen: \(visibleText(app))")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
         keepScreenshot(app, "Reply after a notification")
+    }
+
+    /// Work that goes on while the app is away, each part longer than iOS lets an app run in the background: a picture,
+    /// and a group in which the second member's reply can only be asked for once the first one is there.
+    /// Runs after the reply test, which answers iOS's question about notifications.
+    @MainActor
+    func testUnattendedPictureAndGroup() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        executionTimeAllowance = 600
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let group = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Late Night Crew")).firstMatch
+        XCTAssertTrue(group.waitForExistence(timeout: 200), "The group chat did not appear. On screen: \(visibleText(app))")
+        group.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        // Both answer, as both are named. The mock model takes a minute for each.
+        composer.tap()
+        composer.typeText("Tomo and Juniper, take a minute.")
+        app.buttons["send"].tap()
+        waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
+        leave(app)
+        openNotification(["Juniper"], "The reply is ready.", within: 200)
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 90), "The replies are not in the chat. On screen: \(visibleText(app))")
+        waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
+        keepScreenshot(app, "Group after a notification")
+
+        composer.tap()
+        composer.typeText("/imagine a lamp, take a minute")
+        app.buttons["send"].tap()
+        XCTAssertTrue(webText(app, ["Generating an image"]).waitForExistence(timeout: 30), "No progress for the picture. On screen: \(visibleText(app))")
+        leave(app)
+        openNotification([], "The picture is ready.", within: 120)
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        waitForPicture(app)
+        keepScreenshot(app, "Picture after a notification")
     }
 
     /// The ways out of the app, best first. The iPhone Duo's simulator ignores the Home button, and opening
@@ -421,6 +449,39 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Keeps the lighthouse."].waitForExistence(timeout: 200), "The opened character card did not show its character. On screen: \(visibleText(app))")
         XCTAssertTrue(app.staticTexts[name].exists)
         keepScreenshot(app, "Opened character card")
+    }
+
+    /// A generated picture in the chat.
+    @MainActor
+    private func waitForPicture(_ app: XCUIApplication) {
+        let picture = NSPredicate { app, _ in
+            // Avatars are pictures as well, but small.
+            (app as? XCUIApplication)?.webViews.images.allElementsBoundByIndex.contains { $0.frame.width > 150 } ?? false
+        }
+        let arrived = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: picture, object: app)], timeout: 60)
+        XCTAssertEqual(arrived, .completed, "The picture did not arrive. On screen: \(visibleText(app))")
+    }
+
+    /// Taps the notification with these words, or fails.
+    @MainActor
+    private func openNotification(_ names: [String], _ words: String, within seconds: TimeInterval) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        // Depending on where it shows, its lines are separate texts or one label.
+        let body = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        let wanted = names.map { springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", $0)).firstMatch } + [body]
+        @MainActor func shows(within seconds: TimeInterval) -> Bool {
+            let expectations = wanted.map { XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true"), object: $0) }
+            return XCTWaiter.wait(for: expectations, timeout: seconds) == .completed
+        }
+        var shown = shows(within: seconds)
+        if !shown {
+            // A busy runner can miss the few seconds it shows. It is still in Notification Center.
+            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0))
+            top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.8)))
+            shown = shows(within: 20)
+        }
+        XCTAssertTrue(shown, "No notification said \(names.joined(separator: ", ")) “\(words)”. On screen: \(visibleText(springboard))")
+        (wanted.first ?? body).tap()
     }
 
     @MainActor
