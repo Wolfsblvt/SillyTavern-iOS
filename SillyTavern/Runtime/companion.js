@@ -687,7 +687,7 @@
         });
     }
 
-    /** Where the user is in the chat, as of the last scroll. Once the page's width has changed it can't be read any more. */
+    /** Where the user is in the chat, as of the last scroll. Once the chat's size has changed it can't be read any more. */
     let lastPlace = null;
 
     const transcript = () => document.getElementById('chat');
@@ -699,8 +699,8 @@
     /** The end of the chat, or the paragraph and the message under the header and how much of them has scrolled past it. */
     function readPlace() {
         const chat = transcript();
-        const width = chat.clientWidth;
-        if (chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40) return { width, atEnd: true, marks: [] };
+        const size = [chat.clientWidth, chat.clientHeight];
+        if (chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40) return { size, atEnd: true, marks: [] };
         const top = visibleTop();
         const firstVisible = (elements) => [...elements].find((element) => element.getBoundingClientRect().bottom > top);
         const message = firstVisible(chat.querySelectorAll('.mes'));
@@ -709,7 +709,14 @@
             const box = element.getBoundingClientRect();
             return { element, past: top - box.top, height: box.height };
         });
-        return { width, atEnd: false, marks };
+        return { size, atEnd: false, marks };
+    }
+
+    /** Between scrolls the chat can still grow, or another one opens, so it is read anew unless its size has changed. */
+    function notePlace() {
+        const { clientWidth, clientHeight } = transcript();
+        if (!lastPlace || (lastPlace.size[0] === clientWidth && lastPlace.size[1] === clientHeight)) lastPlace = readPlace();
+        return lastPlace;
     }
 
     function returnTo(place) {
@@ -731,7 +738,7 @@
     function keepReadingPosition(change) {
         const chat = transcript();
         if (!chat) return void change();
-        const place = lastPlace && lastPlace.width !== chat.clientWidth ? lastPlace : readPlace();
+        const place = notePlace();
         const height = chat.offsetHeight;
         change();
         returnTo(place);
@@ -745,21 +752,23 @@
         observer.observe(chat);
     }
 
-    /** Between scrolls the chat can still grow, or another one opens. */
-    function notePlace() {
-        if (!lastPlace || lastPlace.width === transcript().clientWidth) lastPlace = readPlace();
-    }
-
-    /** Turning the device or resizing the window breaks every line anew. What was being read is still there after that. */
-    function keepPlaceWhenWidthChanges() {
+    /**
+     * Turning the device or resizing the window breaks every line anew. What was being read is still there after that.
+     * iOS turns the page in steps: the width changes, for a moment there is none, and then the height changes. By
+     * the height SillyTavern scrolls the chat itself, which must not pass for the user's scrolling.
+     */
+    function keepPlaceWhenSizeChanges() {
         notePlace();
         transcript().addEventListener('scroll', notePlace, { passive: true });
+        let hadNoWidth = false;
         // Made after SillyTavern's own observer, so it has the last word here too.
         new ResizeObserver(() => {
-            const width = transcript().clientWidth;
-            if (!width || width === lastPlace.width) return;
-            returnTo(lastPlace);
-            lastPlace.width = width;
+            const { clientWidth, clientHeight } = transcript();
+            if (!clientWidth) return void (hadNoWidth = true);
+            // In full SillyTavern its own way applies when only the height changes, as by a longer message being typed.
+            if (isCompanion() || hadNoWidth || lastPlace.size[0] !== clientWidth) returnTo(lastPlace);
+            hadNoWidth = false;
+            lastPlace = readPlace();
         }).observe(transcript());
     }
 
@@ -1729,7 +1738,7 @@
         c.eventSource.on(types.BACKGROUND_CHANGED, (css) => post('background', { url: backgroundUrl(css) }));
         c.eventSource.on(types.CHAT_CHANGED, () => post('quickReplies', {}));
 
-        keepPlaceWhenWidthChanges();
+        keepPlaceWhenSizeChanges();
         watchMessagePresses();
         watchSwipeGestures();
         watchPanels();

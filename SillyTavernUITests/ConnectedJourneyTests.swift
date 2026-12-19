@@ -116,6 +116,8 @@ final class ConnectedJourneyTests: XCTestCase {
     @MainActor
     func testTurningTheDevice() throws {
         let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        let device = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? ""
+        try XCTSkipIf(device.contains("Duo"), "XCTest can't turn an iPhone Duo.")
         continueAfterFailure = false
         executionTimeAllowance = 480
         let app = XCUIApplication()
@@ -800,7 +802,8 @@ final class ConnectedJourneyTests: XCTestCase {
     @MainActor
     private func keepScreenshot(_ app: XCUIApplication, _ name: String) {
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        // A picture of the app alone is cut off while the device is turned.
+        let shot = XCTAttachment(screenshot: XCUIDevice.shared.orientation.isLandscape ? XCUIScreen.main.screenshot() : app.screenshot())
         shot.name = "\(device) · \(name)"
         shot.lifetime = .keepAlways
         add(shot)
