@@ -90,8 +90,10 @@ struct ConversationView: View {
         ZStack {
             ServerBackground()
             RetainedWebView(placement: runtime.placement)
-                .ignoresSafeArea()
+                // Measured before the page reaches under the bars: outside of that modifier, SwiftUI reports the room between them.
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pageFrame = $0 }
+                // Beside the bars there can be a notch or, on iPhone Duo, the clock.
+                .ignoresSafeArea(edges: .vertical)
                 .accessibilityLabel(runtime.panel?.title ?? "Messages")
             if !isOpen {
                 TranscriptLoading()

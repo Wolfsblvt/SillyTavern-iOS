@@ -53,9 +53,9 @@ private struct ConnectedRoot: View {
 
     var body: some View {
         ZStack {
-            // The retained page rests here, full size and in the window, whenever no screen shows it.
+            // The retained page rests here, in the window and as large as in a chat, whenever no screen shows it.
             WebViewParking(placement: runtime.placement)
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: .vertical)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             palette.background.ignoresSafeArea()
