@@ -112,6 +112,81 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertGreaterThan(speaker.frame.height, 30, "The transcript doesn't follow the text size.")
     }
 
+    /// Turning the device breaks every line of a chat anew. The end stays the end, and what was being read stays in view.
+    @MainActor
+    func testTurningTheDevice() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        executionTimeAllowance = 480
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+
+        let character = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mirelle Vance'")).firstMatch
+        XCTAssertTrue(character.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear. On screen: \(visibleText(app))")
+        character.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+        // Her longest chat has 141 messages.
+        app.descendants(matching: .any).matching(identifier: "chat-title").firstMatch.tap()
+        let longChat = app.buttons.matching(NSPredicate(format: "label CONTAINS 'The first climb'")).firstMatch
+        XCTAssertTrue(longChat.waitForExistence(timeout: 30), "Her other chats did not appear. On screen: \(visibleText(app))")
+        longChat.tap()
+        waitUntil(app.descendants(matching: .any).matching(identifier: "chat-title").firstMatch, "label CONTAINS 'The first climb'", timeout: 60)
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+
+        let last = try XCTUnwrap(try messageTimes(app).last, "The long chat shows no messages. On screen: \(visibleText(app))").label
+        try turn(app, .landscapeLeft)
+        keepScreenshot(app, "Turned, the end")
+        try assertShown(last, app, above: composer, "The end of the chat is out of view after turning the device.")
+        try turn(app, .portrait)
+        try assertShown(last, app, above: composer, "The end of the chat is out of view after turning the device back.")
+
+        for _ in 0..<3 { app.webViews.firstMatch.swipeDown(velocity: .fast) }
+        Thread.sleep(forTimeInterval: 2)
+        let header = app.descendants(matching: .any).matching(identifier: "chat-title").firstMatch.frame.maxY
+        let before = try XCTUnwrap(try messageTimes(app).first { $0.frame.minY > header + 10 })
+        XCTAssertNotEqual(before.label, last, "The chat did not scroll.")
+        keepScreenshot(app, "Before turning, further up")
+        try turn(app, .landscapeLeft)
+        keepScreenshot(app, "Turned, further up")
+        let turned = try XCTUnwrap(try messageTimes(app).first { $0.label == before.label }).frame.minY
+        XCTAssertLessThan(abs(turned - before.frame.minY), 400, "What was being read is out of view after turning the device.")
+        try turn(app, .portrait)
+        let after = try XCTUnwrap(try messageTimes(app).first { $0.label == before.label }).frame.minY
+        XCTAssertLessThan(abs(after - before.frame.minY), 40, "What was being read moved after turning the device and back.")
+    }
+
+    @MainActor
+    private func turn(_ app: XCUIApplication, _ orientation: UIDeviceOrientation) throws {
+        XCUIDevice.shared.orientation = orientation
+        let wide = orientation.isLandscape
+        let turned = XCTNSPredicateExpectation(predicate: NSPredicate { app, _ in
+            guard let frame = (app as? XCUIApplication)?.frame else { return false }
+            return (frame.width > frame.height) == wide
+        }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [turned], timeout: 15), .completed, "The app did not turn: \(app.frame)")
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
+    /// When each message was sent, which no two messages of the long chat share. Read in one go, as asking for each takes minutes.
+    @MainActor
+    private func messageTimes(_ app: XCUIApplication) throws -> [(label: String, frame: CGRect)] {
+        func texts(in element: XCUIElementSnapshot) -> [(label: String, frame: CGRect)] {
+            let isTime = element.elementType == .staticText && element.label.range(of: #"\d:\d\d\s[AP]M$"#, options: .regularExpression) != nil
+            return (isTime ? [(element.label, element.frame)] : []) + element.children.flatMap(texts)
+        }
+        return texts(in: try app.webViews.firstMatch.snapshot())
+    }
+
+    @MainActor
+    private func assertShown(_ time: String, _ app: XCUIApplication, above dock: XCUIElement, _ message: String) throws {
+        let frame = try XCTUnwrap(try messageTimes(app).first { $0.label == time }, message).frame
+        XCTAssertTrue(frame.minY > 0 && frame.maxY <= dock.frame.minY, "\(message) It is at \(frame), the dock at \(dock.frame).")
+    }
+
     /// A release without the core changes the app needs: the app says so, and full SillyTavern works in it.
     @MainActor
     func testServerTooOldForTheApp() throws {
@@ -202,6 +277,7 @@ final class ConnectedJourneyTests: XCTestCase {
         app.buttons["send"].tap()
         let ask = app.buttons["Get a reply"]
         XCTAssertTrue(ask.waitForExistence(timeout: 30), "A stopped reply can't be asked for again. On screen: \(visibleText(app))")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'aborted'")).firstMatch.exists, "Stopping a reply is no error to tell about.")
         keepScreenshot(app, "Stopped reply")
         ask.tap()
         XCTAssertTrue(newSwipe.waitForExistence(timeout: 60), "No reply came after asking for it. On screen: \(visibleText(app))")
