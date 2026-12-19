@@ -1,0 +1,7 @@
+{
+    "display_name": "Test Extension",
+    "js": "index.js",
+    "author": "SillyTavern for iOS",
+    "version": "1.0.0",
+    "loading_order": 100
+}

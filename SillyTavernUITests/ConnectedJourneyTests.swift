@@ -278,6 +278,27 @@ final class ConnectedJourneyTests: XCTestCase {
         let arrived = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: picture, object: app)], timeout: 60)
         XCTAssertEqual(arrived, .completed, "The picture did not arrive. On screen: \(visibleText(app))")
         keepScreenshot(app, "Generated picture")
+
+        // The test extension builds its row, menu and window itself, and listens for the end of a reply.
+        composer.tap()
+        composer.typeText("Is the lamp lit?")
+        app.buttons["send"].tap()
+        XCTAssertTrue(webText(app, ["Is the lamp lit?"]).waitForExistence(timeout: 30), "The sent message did not reach the transcript.")
+        XCTAssertTrue(webText(app, UIDevice.current.userInterfaceIdiom == .pad ? ["Course corrected", "ran the numbers"] : ["bakery", "hear me out", "7pm", "funniest"]).waitForExistence(timeout: 60), "No reply streamed into the transcript.")
+        waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)
+        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10))
+        app.swipeUp()
+        XCTAssertTrue(action("Test tools").waitForExistence(timeout: 10), "No row for a button below the chat box. On screen: \(visibleText(app))")
+        action("Test tools").tap()
+        XCTAssertTrue(action("Open window").waitForExistence(timeout: 10), "The extension's own menu did not become a submenu. On screen: \(visibleText(app))")
+        action("Open window").tap()
+        XCTAssertTrue(bar.waitForExistence(timeout: 20), "The extension's own window did not open. On screen: \(visibleText(app))")
+        XCTAssertTrue(bar.staticTexts["Test window"].exists, "The window has no title. On screen: \(visibleText(app))")
+        XCTAssertTrue(webText(app, ["A reply has ended."]).waitForExistence(timeout: 10), "The extension did not hear that the reply ended.")
+        keepScreenshot(app, "Extension window")
+        bar.buttons["Done"].tap()
+        XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back from the window.")
     }
 
     /// Personas: Kestrel has two connected, so SillyTavern asks which one, and the app puts the question.
