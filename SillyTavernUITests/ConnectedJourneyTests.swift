@@ -609,6 +609,40 @@ final class ConnectedJourneyTests: XCTestCase {
         keepScreenshot(app, "Reply after a notification")
     }
 
+    /// iOS ends the app while it waits for a reply: iOS goes on waiting, and starts the app again to say it's ready.
+    /// Runs after the reply test, which answers iOS's question about notifications.
+    @MainActor
+    func testReplyNotificationAfterTheAppEnded() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        continueAfterFailure = false
+        executionTimeAllowance = 540
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let character = UIDevice.current.userInterfaceIdiom == .pad ? "Juniper" : "Tomo"
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", character)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear. On screen: \(visibleText(app))")
+        row.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+        composer.tap()
+        // The mock model answers this one after a minute.
+        composer.typeText("Take a minute.")
+        app.buttons["send"].tap()
+        waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
+        leave(app)
+        // Long enough for iOS to take the request over.
+        Thread.sleep(forTimeInterval: 5)
+        app.terminate()
+        print("ENDED state \(app.state.rawValue)")
+        openNotification([], "The reply is ready.", within: 150)
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
+        XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 90), "The reply is not in the chat. On screen: \(visibleText(app))")
+        keepScreenshot(app, "Reply after the app ended")
+    }
+
     /// Work that goes on while the app is away, each part longer than iOS lets an app run in the background: a picture,
     /// and a group in which the second member's reply can only be asked for once the first one is there.
     /// Runs after the reply test, which answers iOS's question about notifications.
