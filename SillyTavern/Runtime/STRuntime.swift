@@ -462,9 +462,13 @@ final class STRuntime: NSObject {
     }
 
     /// Keeps the transcript's text clear of the native bars floating over it.
+    private(set) var probe: [String] = []
     func setTranscriptInsets(top: CGFloat, bottom: CGFloat) {
-        guard phase.showsSession else { return }
-        Task { try? await bridge.run("setInsets", ["top": Double(top), "bottom": Double(bottom)]) }
+        guard phase.showsSession else { probe.append("\(Int(top)),\(Int(bottom)) refused \(phase)"); return }
+        Task {
+            do { try await bridge.run("setInsets", ["top": Double(top), "bottom": Double(bottom)]); probe.append("\(Int(top)),\(Int(bottom)) ok") }
+            catch { probe.append("\(Int(top)),\(Int(bottom)) \(error)") }
+        }
     }
 
     // MARK: Events from the page

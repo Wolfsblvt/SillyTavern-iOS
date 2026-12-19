@@ -676,7 +676,18 @@
     const logFailure = (error) => console.warn('[companion] the reply failed', error);
 
     /** Keeps the transcript's text clear of the native header and bottom band floating over it. */
+    const probe = { calls: 0, last: null, events: [] };
+    for (const type of ['pointerdown', 'touchstart', 'touchend', 'touchcancel', 'click']) window.addEventListener(type, (e) => { const t = e.touches?.[0] ?? e; probe.events = [...probe.events, `${type} ${Math.round(t.clientX ?? -1)},${Math.round(t.clientY ?? -1)} ${e.target?.tagName}`].slice(-5); }, { capture: true, passive: true });
+    setInterval(() => {
+        document.getElementById('st-probe')?.remove();
+        const box = document.createElement('div'); box.id = 'st-probe'; box.style.cssText = 'position:fixed;left:0;right:0;top:45%;font-size:5px;z-index:9;pointer-events:none;opacity:.4';
+        const y = (q) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? `${Math.round(r.top)}-${Math.round(r.bottom)}` : 'none'; };
+        const c = document.getElementById('chat'); const v = window.visualViewport; const s = getComputedStyle(c);
+        box.textContent = `PROBEPAGE calls ${probe.calls} last ${JSON.stringify(probe.last)} inner ${innerHeight} visual ${Math.round(v.height)}@${Math.round(v.offsetTop)} scrollY ${Math.round(scrollY)} chat ${y('#chat')} pad ${s.paddingTop}/${s.paddingBottom} scroll ${Math.round(c.scrollTop)}+${c.clientHeight} of ${c.scrollHeight} card ${y('.st-companion-error')} button ${y('.st-companion-error button')} last ${y('#chat .last_mes')} class ${document.body.className} events ${probe.events.join(' ; ')}`;
+        document.body.append(box);
+    }, 700);
     function setInsets({ top, bottom }) {
+        probe.calls++; probe.last = [top, bottom];
         keepReadingPosition(() => {
             document.documentElement.style.setProperty('--st-companion-top', `${Number(top) || 0}px`);
             document.documentElement.style.setProperty('--st-companion-bottom', `${Number(bottom) || 0}px`);

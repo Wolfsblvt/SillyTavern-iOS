@@ -172,18 +172,31 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 30))
         waitUntil(composer, "isEnabled == true", timeout: 60)
 
+        func probe(_ step: String) {
+            Thread.sleep(forTimeInterval: 1.5)
+            func all(_ e: XCUIElementSnapshot) -> [String] { (e.label.hasPrefix("PROBE") ? [e.label] : []) + e.children.flatMap { all($0) } }
+            let found = (try? app.snapshot()).map { Set(all($0)).sorted() } ?? ["no snapshot"]
+            for line in found { print("PROBE \(step) \(line)") }
+            print("PROBE \(step) keyboard \(app.keyboards.firstMatch.exists ? "\(app.keyboards.firstMatch.frame)" : "none") composer \(composer.frame) web \(app.webViews.firstMatch.frame)")
+        }
+        probe("opened")
         // The mock model refuses this one the first time.
         composer.tap()
+        probe("composer")
         composer.typeText("Turn me down.")
         app.buttons["send"].tap()
         XCTAssertTrue(webText(app, ["No reply came back"]).waitForExistence(timeout: 30), "The chat does not say that the reply failed. On screen: \(visibleText(app))")
         XCTAssertTrue(webText(app, ["wants a break"]).exists, "The chat does not say why.")
         XCTAssertFalse(app.buttons["Get a reply"].exists, "The dock offers what the chat offers already.")
+        probe("card")
         // What is typed meanwhile must not go along.
         composer.tap()
         composer.typeText("Later")
         keepScreenshot(app, "Failed reply")
+        probe("typed")
         app.webViews.buttons["Try again"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 5)
+        probe("after tap")
         let newSwipe = app.buttons["New swipe"]
         XCTAssertTrue(newSwipe.waitForExistence(timeout: 30), "No reply came after another try. On screen: \(visibleText(app))")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)

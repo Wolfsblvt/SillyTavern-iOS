@@ -81,6 +81,10 @@ struct ConversationView: View {
                 Task { await runtime.open(subject) }
             }
         }
+        .overlay(alignment: .topLeading) {
+            Text("x").font(.system(size: 4)).allowsHitTesting(false)
+                .accessibilityLabel("PROBENATIVE page \(String(describing: pageFrame)) header \(Int(headerBottom)) dock \(Int(dockTop)) insets \(Int(insets.top)),\(Int(insets.bottom)) sent \(runtime.probe.count): \(runtime.probe.suffix(8).joined(separator: " | "))")
+        }
         .task(id: insets) {
             runtime.setTranscriptInsets(top: insets.top, bottom: insets.bottom)
         }
