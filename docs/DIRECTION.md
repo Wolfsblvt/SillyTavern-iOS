@@ -19,7 +19,9 @@ Deliver a real, installable iPhone/iPad companion that connects to an existing s
 - Mobile notifications: coordinate bounded upstream ST changes with the core repository's conventions and backwards compatibility; design app registration, event semantics, notification preferences, privacy, routing to chats and APNs sender/auth separately. Ordinary local chat remains useful while upstream work proceeds.
 - Native conveniences: attachments/media, voice and playback as the real ST flows allow, read-only cached material if it earns its privacy and recovery burden, more customization and selected native controls. The full view supplies everything not yet native.
 - [Extension support](extension-support.md): extensions show their buttons and panels in the app without an app update. The SillyTavern parts are merged: [#6433](https://github.com/SillyTavern/SillyTavern/pull/6433) (popup events) and [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434) (actions API). The app draws plain popups itself, shows extensions' buttons in its menus, and gives their panels a view of their own. Status lines, short texts an extension keeps in view, show below the header ([#6456](https://github.com/SillyTavern/SillyTavern/pull/6456), open). Authors have a [guide](extension-guide.md) with an example. Still open after that: more tests with widely used extensions.
-- Optional StoreKit supporter tiers, cosmetic alternative icons and curated styles; all baseline capabilities, system-native appearance and ordinary accessibility/customization remain free. See Vision and Decisions for the funding boundary. No pricing, store products or purchase effects yet.
+- **Supporter purchase:** one optional, permanent purchase for extra icons, character colours and per-character style ([D22](DECISIONS.md)). Everything else stays free. Not built yet, and no store product exists.
+- **Features & compatibility, What's New, Roadmap & requests and Send feedback** in Settings, all free, with GitHub as the only tracker ([D23](DECISIONS.md)). Not built yet. Their screens go to Wolf as rendered designs first.
+- **The character on the Duo's outer screen while the phone is open:** Wolf's idea of 2026-12-20. iOS 27.1 lets an app use the outer screen beside the open one only while it films or takes photos ([Apple](https://developer.apple.com/documentation/swiftui/cameracaptureaccessory)). Until Apple opens it to other apps, a widget could show the character on the Home and Lock Screen, and [through StandBy](https://www.apple.com/newsroom/2026/09/apple-unveils-iphone-duo/) on the outer screen of a Duo standing like a tent. Not decided.
 - Source publication is done (public since 2026-12-17, [D05](DECISIONS.md)); it does not imply an App Store release.
 
 ## Current standing
@@ -37,7 +39,7 @@ Still open:
 - Physical devices, signing and TestFlight, through the Wolf Ops first-party lane, which has admitted the app.
 - **Pictures in the background.** Making pictures works from **Add and open**, through SillyTavern's Image Generation, with its progress and a Stop button in the chat. A cut connection no longer loses a picture ([SillyTavern#6447](https://github.com/SillyTavern/SillyTavern/pull/6447), open), and neither does a page that iOS ends: the picture is there when the chat opens again ([SillyTavern#6448](https://github.com/SillyTavern/SillyTavern/pull/6448), open). So the app also says when a picture is ready. Checked with the real page in WebKit and Chromium. A simulator test covers the notification for a picture that takes longer than iOS lets the app run; a device still has to show it.
 - Notifications that start outside the app's own replies, which need a push sender ([Architecture](ARCHITECTURE.md#notifications)).
-- Supporter cosmetics.
+- The supporter purchase and its looks, and the four new places in Settings (see above).
 - Branding.
 
 No store submission or notification service has happened.

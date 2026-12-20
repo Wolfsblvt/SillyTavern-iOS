@@ -20,6 +20,8 @@ Durable reasoned decisions from the founding co-design. Wolf's stated product di
 
 ## D03 — Free functionality with optional cosmetic support (2026-12-17)
 
+**Standing:** The free app and cosmetic-only support still apply. [D22](#d22--one-permanent-supporter-purchase-2026-12-20) replaced the tiers recommended below with a single purchase on 2026-12-20, and named the recipient.
+
 **Owner direction:** “Default app, full SillyTavern functionality. Optional supporter tiers. Unlocking custom app icons, liquid glass (makes sense?) and custom different styles of the main app.” ST remains free and open source, with public buildable companion source once the baseline is ready.
 
 **Recommendation:** Official App Store distribution is free with optional one-time StoreKit tiers; supporter extras may include authored alternative icons, extra curated appearance packs and commemorative treatments. The standard system-native appearance (including normal Liquid Glass on supported OS versions), regular themes/reading preferences, accessibility, all ST capabilities, server connections, updates, notifications, and full mode remain free. A specially designed glass-inspired cosmetic theme is fair as an extra, but don't paywall a system API or degrade the base experience. No feature limits or required subscription. Cosmetic source/assets should be public under appropriate licenses; custom independently signed builds remain freely buildable without a purchase or dependence on a private entitlement service. Official store entitlements are a supporter convenience/recognition mechanism, with restore and clear disclosure; do not make payment a license for the source.
@@ -189,3 +191,41 @@ The SillyTavern look, the iOS look, all themes, text sizes and every function st
 **Standing:** Wolf chose it on 2026-12-19 from rendered alternatives of all three: "Below the header". It adds to the design he ratified on 2026-12-17.
 
 **Current consequence:** The lines come from SillyTavern's own list ([SillyTavern#6456](https://github.com/SillyTavern/SillyTavern/pull/6456)), so the web interface shows them too. Without it the app has none.
+
+## D22 — One permanent supporter purchase (2026-12-20)
+
+**Decision:** The App Store build offers one optional, permanent purchase. It unlocks the looks from [D13](#d13--supporter-extras-are-character-colours-icons-and-per-character-style-2026-12-17): extra app icons, character colours and per-character style. Everything else is free, without ads, limits or reminders. There are no tiers and no subscription. The provisional price is about US $7 or €6.99, with fair regional prices.
+
+**Why:** Wolf: "I don't want to monetize the shit out of my most favorite open source project. But. I am paying Apple Developer costs. And I never asked for ST donations. This *might* be a semi-official way to utilize the big SillyTavern community to get actually something back, besides nice words."
+
+**Replaced:** The several tiers recommended in [D03](#d03--free-functionality-with-optional-cosmetic-support-2026-12-17). Ranked supporters, public badges and votes that count more for supporters are also out.
+
+**Current consequence:**
+- The purchase supports Wolf's work on the iOS app and its distribution costs. The app says so before checkout and doesn't present it as a donation to SillyTavern's contributors.
+- StoreKit on the device decides about the extras, and only about them. Connection, chat, full SillyTavern, notifications, accessibility and updates never ask for it. There is no account and no payment server.
+- The app must pass its whole acceptance run without a purchase ([Development](DEVELOPMENT.md#acceptance-without-a-purchase)).
+- Builds from source need no purchase and no private service ([D15](#d15--licensed-under-agpl-30-like-sillytavern-2026-12-17)).
+
+**Open:** Final price and storefronts, extra tips, checkout wording, and how the extras look. The icons have [their own design room](https://github.com/Wolfsblvt/emergency-meeting/issues/1207).
+
+**Sources:** [ratified return](https://github.com/Wolfsblvt/emergency-meeting/issues/1191#issuecomment-7877680035) of Wolf's co-design with Nyxara: "Yesss, I like this direction. :D Let's go with this."
+
+## D23 — Features, news, roadmap and feedback are part of the free app (2026-12-20)
+
+**Decision:** Settings gets four more free places:
+- **Features & compatibility:** what works on the connected server. It comes from what the app and the server really report, with "unknown" where they don't.
+- **What's New:** the app's release notes.
+- **Roadmap & requests:** the project's public GitHub issues, readable without an account.
+- **Send feedback:** a bug, an idea or a general message, as a public GitHub issue or privately. The user sees the text and where it goes before sending.
+
+GitHub issues, with a project board over them if useful, are the only tracker.
+
+**Why:** Wolf on the roadmap: "I want this to not duplicate what we have. So likely, we should build this into a GitHub board, or even the GitHub issues. People submitting issues through the app can do so either with their GitHub account, or potentially even anonymous through an GitHub app we build?"
+
+**Rejected:** A roadmap or request list of the app's own, which would drift from GitHub. Feature percentages, and comparisons of paying and free users.
+
+**Current consequence:** Diagnostics are off by default, chosen from a fixed list and shown before sending. Chats, characters, server addresses, credentials and raw logs are never attached automatically. The app contains no GitHub key.
+
+**Open:** The board and its statuses, how people sign in to GitHub, who receives private feedback, and whether sending without a GitHub account is worth a small service. Creating such a GitHub App or service needs Wolf's go-ahead.
+
+**Sources:** the same [ratified return](https://github.com/Wolfsblvt/emergency-meeting/issues/1191#issuecomment-7877680035).

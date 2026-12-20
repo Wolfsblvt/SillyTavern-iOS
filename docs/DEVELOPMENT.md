@@ -85,6 +85,17 @@ All eight are merged into SillyTavern's `staging` and planned for 1.20.0; none i
 
 The fixture gives Mirelle Vance three generated sprites, and the prepared settings set Character Expressions' fallback expression to `joy`, since the test instance has no classifier. They also add two personas, Sam and Ser Halden, both connected to Kestrel, so opening Kestrel's chat asks which one to use. A small test extension ([`test-extension`](../testing/fixtures/test-extension/index.js)) builds a button row, a menu, a window and a bar on the page by hand. Its entry "Keep in view" adds two status lines. The example of the [guide for extension authors](extension-guide.md), [`story-journal`](../examples/story-journal/index.js), is installed as well.
 
+## Acceptance without a purchase
+
+The supporter purchase isn't built yet ([D22](DECISIONS.md)). The build that adds it must pass the app's full test run in each of these states:
+
+- nothing was ever bought
+- the App Store is unreachable, or has no products
+- a purchase was cancelled or is pending
+- a purchase was refunded, or restoring it failed
+
+In every state these work as before: connecting, chatting, full SillyTavern, notifications, text sizes and other accessibility settings, themes, and updates of the app. Only the supporter looks fall back to the standard ones. A build from source passes the same run without any store setup.
+
 ## Fonts
 
 `SillyTavern/Fonts` holds Noto Sans Regular, Italic, SemiBold, SemiBoldItalic, Bold and BoldItalic. They are converted from the WOFF files SillyTavern ships, with `node scripts/fonts-from-sillytavern.mjs <SillyTavern checkout>`. Noto Sans is under the SIL Open Font License 1.1, whose text sits beside the fonts.

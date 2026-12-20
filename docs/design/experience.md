@@ -165,7 +165,7 @@ The sheet opens with **"Everything works without paying."** Extras are looks onl
 - **extra app icons**
 - **per-character style overrides**
 
-Purchase and restore go through the App Store. Every function, theme, look, server, update and notification stays free.
+One permanent purchase unlocks all three ([D22](../DECISIONS.md)). Purchase and restore go through the App Store. Every function, theme, look, server, update and notification stays free.
 
 ## Devices
 
@@ -185,4 +185,5 @@ These are recorded for their own planning, not missing from this design:
 
 - **World Info on mobile.** Wolf calls it the heart of SillyTavern; it needs its own planning session. Until then it opens in full SillyTavern.
 - **Apple Intelligence** for expression classification and character colour extraction is an idea to explore. It touches what runs natively, so it needs its own decision.
+- **Features & compatibility, What's New, Roadmap & requests and Send feedback.** They are decided and belong in Settings ([D23](../DECISIONS.md)). Their screens still need a rendered design for Wolf.
 - **Parallel chat histories** are not worth considering now.
