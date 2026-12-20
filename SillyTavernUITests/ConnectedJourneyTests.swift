@@ -117,7 +117,7 @@ final class ConnectedJourneyTests: XCTestCase {
     func testTurningTheDevice() throws {
         let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
         let device = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? ""
-        try XCTSkipIf(device.contains("Duo"), "XCTest can't turn an iPhone Duo.")
+        try XCTSkipIf(device.contains("Duo") && poseURL == nil, "XCTest can't turn an iPhone Duo without testing/simulator/pose.py.")
         continueAfterFailure = false
         executionTimeAllowance = 480
         let app = XCUIApplication()
@@ -161,16 +161,101 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertLessThan(abs(after - before.frame.minY), 40, "What was being read moved after turning the device and back.")
     }
 
+    /// The iPhone Duo opened while a chat is on screen, turned upright and closed again. The chat stays where it was.
+    @MainActor
+    func testOpeningTheDuo() throws {
+        let server = try XCTUnwrap(serverURL, "Set ST_SERVER_URL to a test SillyTavern to run the connected journey.")
+        try XCTSkipIf(poseURL == nil, "Only an iPhone Duo can be opened, with testing/simulator/pose.py.")
+        continueAfterFailure = false
+        executionTimeAllowance = 480
+        let app = XCUIApplication()
+        app.launchArguments = ["-STServerURL", server]
+        app.launch()
+
+        let character = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Mirelle Vance'")).firstMatch
+        XCTAssertTrue(character.waitForExistence(timeout: 200), "The chats of the test SillyTavern did not appear. On screen: \(visibleText(app))")
+        character.tap()
+        let composer = app.descendants(matching: .any).matching(identifier: "composer").firstMatch
+        XCTAssertTrue(composer.waitForExistence(timeout: 30))
+        waitUntil(composer, "isEnabled == true", timeout: 60)
+        let folded = app.windows.firstMatch.frame
+        let last = try XCTUnwrap(try messageTimes(app).last, "The chat shows no messages. On screen: \(visibleText(app))").label
+
+        try pose(hinge: 180, held: "portrait")
+        waitForFrame(app, "The app did not move to the inner display") { $0.width > $0.height && $0.width > folded.width }
+        keepScreenshot(app, "Duo open")
+        try assertShown(last, app, above: composer, "The end of the chat is out of view after opening the Duo.")
+
+        try pose(held: "landscape-left")
+        waitForFrame(app, "The app did not turn on the inner display") { $0.height > $0.width && $0.width > folded.width }
+        keepScreenshot(app, "Duo open, upright")
+        try assertShown(last, app, above: composer, "The end of the chat is out of view after turning the open Duo.")
+
+        try pose(hinge: 0, held: "portrait")
+        waitForFrame(app, "The app did not move back to the outer display") { $0.size == folded.size }
+        keepScreenshot(app, "Duo closed again")
+        try assertShown(last, app, above: composer, "The end of the chat is out of view after closing the Duo.")
+    }
+
+    /// Where the tests ask for the iPhone Duo to be folded or turned. Not set on other devices.
+    private var poseURL: String? {
+        ProcessInfo.processInfo.environment["ST_POSE_URL"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Once the Duo was folded or turned, only the helper can take its picture.
+    private var isPosed = false
+
+    private func pose(hinge: Int? = nil, held: String) throws {
+        if !isPosed {
+            isPosed = true
+            // Also after a failure, so that the next test starts with the Duo folded and upright.
+            addTeardownBlock { [weak self] in try self?.pose(hinge: 0, held: "portrait") }
+        }
+        let query = [URLQueryItem(name: "held", value: held)] + (hinge.map { [URLQueryItem(name: "hinge", value: String($0))] } ?? [])
+        let problem = try askPoseHelper(query).problem
+        XCTAssertNil(problem, "The Duo could not be folded or turned.")
+    }
+
+    private func askPoseHelper(_ query: [URLQueryItem]) throws -> (answer: Data, problem: String?) {
+        var address = try XCTUnwrap(URLComponents(string: try XCTUnwrap(poseURL)))
+        address.queryItems = query
+        let answered = expectation(description: "The helper on the Mac answered")
+        nonisolated(unsafe) var problem: String?
+        nonisolated(unsafe) var answer = Data()
+        URLSession.shared.dataTask(with: try XCTUnwrap(address.url)) { data, response, error in
+            if (response as? HTTPURLResponse)?.statusCode != 200 {
+                problem = error.map(String.init(describing:)) ?? data.map { String(decoding: $0, as: UTF8.self) } ?? "no answer"
+            }
+            answer = data ?? Data()
+            answered.fulfill()
+        }.resume()
+        wait(for: [answered], timeout: 60)
+        return (answer, problem)
+    }
+
+    @MainActor
+    private func waitForFrame(_ app: XCUIApplication, _ message: String, _ fits: @escaping (CGRect) -> Bool) {
+        // On the open Duo, the app itself is reported as held upright.
+        let window = app.windows.firstMatch
+        let expected = XCTNSPredicateExpectation(predicate: NSPredicate { window, _ in
+            (window as? XCUIElement).map { $0.exists && fits($0.frame) } ?? false
+        }, object: window)
+        if XCTWaiter.wait(for: [expected], timeout: 20) != .completed {
+            keepScreenshot(app, message)
+            XCTFail("\(message): \(window.frame)")
+        }
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
     @MainActor
     private func turn(_ app: XCUIApplication, _ orientation: UIDeviceOrientation) throws {
-        XCUIDevice.shared.orientation = orientation
+        if poseURL != nil {
+            try pose(held: orientation.isLandscape ? "landscape-left" : "portrait")
+        } else {
+            XCUIDevice.shared.orientation = orientation
+        }
         let wide = orientation.isLandscape
-        let turned = XCTNSPredicateExpectation(predicate: NSPredicate { app, _ in
-            guard let frame = (app as? XCUIApplication)?.frame else { return false }
-            return (frame.width > frame.height) == wide
-        }, object: app)
-        XCTAssertEqual(XCTWaiter.wait(for: [turned], timeout: 15), .completed, "The app did not turn: \(app.frame)")
-        Thread.sleep(forTimeInterval: 1.5)
+        waitForFrame(app, "The app did not turn") { ($0.width > $0.height) == wide }
     }
 
     /// When each message was sent, which no two messages of the long chat share. Read in one go, as asking for each takes minutes.
@@ -803,7 +888,11 @@ final class ConnectedJourneyTests: XCTestCase {
     private func keepScreenshot(_ app: XCUIApplication, _ name: String) {
         let device = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         // A picture of the app alone is cut off while the device is turned.
-        let shot = XCTAttachment(screenshot: XCUIDevice.shared.orientation.isLandscape ? XCUIScreen.main.screenshot() : app.screenshot())
+        let shot = if isPosed, let photo = try? askPoseHelper([URLQueryItem(name: "photo", value: "")]), photo.problem == nil {
+            XCTAttachment(data: photo.answer, uniformTypeIdentifier: "public.png")
+        } else {
+            XCTAttachment(screenshot: XCUIDevice.shared.orientation.isLandscape ? XCUIScreen.main.screenshot() : app.screenshot())
+        }
         shot.name = "\(device) · \(name)"
         shot.lifetime = .keepAlways
         add(shot)

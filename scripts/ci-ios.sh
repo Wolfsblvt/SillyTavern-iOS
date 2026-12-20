@@ -179,6 +179,31 @@ PY
     done || true
 }
 
+# Neither XCTest nor simctl can fold or turn the iPhone Duo. The UI tests ask this helper on the Mac to do it.
+POSE_PORT=8141
+export TEST_RUNNER_ST_POSE_URL=""
+start_pose_helper() {
+    xcrun simctl list devices | grep "$1" | grep -q "iPhone Duo" || return 0
+    python3 testing/simulator/pose.py "$1" "$POSE_PORT" > "$OUT/pose.log" 2>&1 &
+    POSE_HELPER=$!
+    for _ in $(seq 1 60); do
+        if grep -q "can be folded" "$OUT/pose.log"; then
+            export TEST_RUNNER_ST_POSE_URL="http://127.0.0.1:$POSE_PORT"
+            step "The tests can fold and turn the iPhone Duo"
+            return 0
+        fi
+        kill -0 "$POSE_HELPER" 2>/dev/null || break
+        sleep 1
+    done
+    echo "::warning::The iPhone Duo can't be folded or turned, so the tests that need it are skipped."
+    cat "$OUT/pose.log"
+}
+stop_pose_helper() {
+    [ -z "${POSE_HELPER:-}" ] || kill "$POSE_HELPER" 2>/dev/null || true
+    POSE_HELPER=""
+    export TEST_RUNNER_ST_POSE_URL=""
+}
+
 # One device at a time: with several destinations xcodebuild holds back all test output until every
 # device is done, so a hang on one shows nothing. Each device gets its own time limit and result bundle.
 test_on() {
@@ -229,7 +254,9 @@ for family in "${FAMILIES[@]}"; do
     quiet_simulator "$device"
     settle
     warm_up "$device"
+    start_pose_helper "$device"
     test_on "$family" "$device" 1800 || STATUS=$?
+    stop_pose_helper
     xcrun simctl shutdown "$device" || true
 done
 exit "$STATUS"
