@@ -50,13 +50,13 @@ struct ProfileView: View {
                         RowGroup(title: "Character") {
                             expressionsRow
                             greetingsRow(character)
-                            RowButton(title: "Edit in SillyTavern", subtitle: "Description, lore, advanced definitions", systemImage: "arrow.up.forward.square") {
+                            RowButton(title: "Edit in SillyTavern", systemImage: "arrow.up.forward.square") {
                                 editInSillyTavern(panel: "Character editor")
                             }
                         }
                     } else {
                         RowGroup {
-                            RowButton(title: "Edit in SillyTavern", subtitle: "Members, reply order, group settings", systemImage: "arrow.up.forward.square") {
+                            RowButton(title: "Edit in SillyTavern", systemImage: "arrow.up.forward.square") {
                                 editInSillyTavern(panel: "Group editor")
                             }
                         }
@@ -92,9 +92,9 @@ struct ProfileView: View {
     private var expressionsSummary: String? {
         guard let sprites else { return nil }
         switch (sprites.count, sprites.enabled) {
-        case (0, _): return "No sprites. The stage shows the card art."
-        case (let count, true): return "\(count) \(count == 1 ? "sprite" : "sprites"). The stage follows the mood of each reply."
-        case (let count, false): return "\(count) \(count == 1 ? "sprite" : "sprites"). Character Expressions is off in SillyTavern, so the stage shows the card art."
+        case (0, _): return "No sprites"
+        case (let count, true): return "\(count) \(count == 1 ? "sprite" : "sprites")"
+        case (let count, false): return "\(count) \(count == 1 ? "sprite" : "sprites"). Character Expressions is disabled."
         }
     }
 
@@ -131,7 +131,7 @@ struct ProfileView: View {
                 glassButton("chevron.left", label: "Back") { dismiss() }
                 Spacer()
                 if let character {
-                    glassButton(character.fav ? "star.fill" : "star", label: character.fav ? "Remove from favourites" : "Add to favourites", tint: character.fav ? Palette.favourite : .white) {
+                    glassButton(character.fav ? "star.fill" : "star", label: character.fav ? "Remove from Favorites" : "Add to Favorites", tint: character.fav ? Palette.favourite : .white) {
                         Task { await runtime.setFavourite(character.avatar, !character.fav) }
                     }
                 }
@@ -168,7 +168,7 @@ struct ProfileView: View {
                     .panel(radius: palette.buttonRadius)
             }
         } else if loaded {
-            Button("Start the first chat") { startNewChat(greeting: nil) }
+            Button("New chat") { startNewChat(greeting: nil) }
                 .buttonStyle(PrimaryButtonStyle())
         }
     }
@@ -177,7 +177,7 @@ struct ProfileView: View {
         if !loaded {
             ProgressView().frame(maxWidth: .infinity)
         } else if chats.isEmpty {
-            Text("No chats yet. Starting one opens with the greeting.")
+            Text("No chats.")
                 .font(palette.font(.body))
                 .foregroundStyle(palette.secondary)
         } else {
@@ -209,7 +209,7 @@ struct ProfileView: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "text.bubble").frame(width: 24).foregroundStyle(palette.secondary)
-                    RowText(title: "Greetings", subtitle: "\(character.greetings) greetings. Start a new chat from any of them, or swipe the first message.")
+                    RowText(title: "Greetings", subtitle: "Start a new chat with one of \(character.greetings) greetings")
                     Image(systemName: "chevron.up.chevron.down").foregroundStyle(palette.tertiary)
                 }
                 .padding(.horizontal, 16)
@@ -220,7 +220,7 @@ struct ProfileView: View {
         } else {
             HStack(spacing: 12) {
                 Image(systemName: "text.bubble").frame(width: 24).foregroundStyle(palette.secondary)
-                RowText(title: "Greetings", subtitle: "One greeting")
+                RowText(title: "Greetings", subtitle: "1 greeting")
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 48)

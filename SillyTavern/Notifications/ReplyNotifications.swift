@@ -46,9 +46,9 @@ final class ReplyNotifications {
         if let group = ticket.group { content.subtitle = group }
         content.body = switch (outcome, ticket.isPicture) {
         case (.ready, false): "The reply is ready."
-        case (.failed, false): "The reply couldn’t be generated."
-        case (.ready, true): "The picture is ready."
-        case (.failed, true): "The picture couldn’t be generated."
+        case (.failed, false): "The reply could not be generated."
+        case (.ready, true): "The image is ready."
+        case (.failed, true): "The image could not be generated."
         }
         content.sound = .default
         content.threadIdentifier = ticket.subject?.key ?? ""

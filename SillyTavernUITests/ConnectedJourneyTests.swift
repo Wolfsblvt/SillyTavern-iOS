@@ -57,8 +57,8 @@ final class ConnectedJourneyTests: XCTestCase {
         assertInView(webText(app, replyHints), above: composer, "The reply is behind the dock or the keyboard.")
 
         // Full SillyTavern shows the same page, then hands it back.
-        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
-        let original = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "This chat, original interface")).firstMatch
+        app.buttons["Attachments and tools"].tap()
+        let original = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Current chat")).firstMatch
         XCTAssertTrue(original.waitForExistence(timeout: 10))
         original.tap()
         let back = app.buttons["back-to-app"]
@@ -310,7 +310,7 @@ final class ConnectedJourneyTests: XCTestCase {
         app.launchArguments = ["-STServerURL", server]
         app.launch()
 
-        let title = app.staticTexts["This SillyTavern is too old for the app"]
+        let title = app.staticTexts["SillyTavern is outdated"]
         XCTAssertTrue(title.waitForExistence(timeout: 200), "The app did not say that the server is too old. On screen: \(visibleText(app))")
         XCTAssertTrue(
             app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'runs SillyTavern 1.' AND label CONTAINS 'getContext().chatInput'")).firstMatch.exists,
@@ -366,9 +366,9 @@ final class ConnectedJourneyTests: XCTestCase {
         composer.tap()
         composer.typeText("Turn me down.")
         app.buttons["send"].tap()
-        XCTAssertTrue(webText(app, ["No reply came back"]).waitForExistence(timeout: 30), "The chat does not say that the reply failed. On screen: \(visibleText(app))")
+        XCTAssertTrue(webText(app, ["No reply received"]).waitForExistence(timeout: 30), "The chat does not say that the reply failed. On screen: \(visibleText(app))")
         XCTAssertTrue(webText(app, ["wants a break"]).exists, "The chat does not say why.")
-        XCTAssertFalse(app.buttons["Get a reply"].exists, "The dock offers what the chat offers already.")
+        XCTAssertFalse(app.buttons["Generate reply"].exists, "The dock offers what the chat offers already.")
         // What is typed meanwhile must not go along.
         composer.tap()
         composer.typeText("Later")
@@ -379,7 +379,7 @@ final class ConnectedJourneyTests: XCTestCase {
         let newSwipe = app.buttons["New swipe"]
         XCTAssertTrue(newSwipe.waitForExistence(timeout: 30), "No reply came after another try. On screen: \(visibleText(app))")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)
-        XCTAssertFalse(webText(app, ["No reply came back"]).exists, "The error stayed after the reply came.")
+        XCTAssertFalse(webText(app, ["No reply received"]).exists, "The error stayed after the reply came.")
         XCTAssertEqual(composer.value as? String, "Later", "The draft did not stay.")
 
         // The mock model answers this one after ten seconds, so it can be stopped.
@@ -388,7 +388,7 @@ final class ConnectedJourneyTests: XCTestCase {
         app.buttons["send"].tap()
         waitUntil(app.buttons["send"], "label == 'Stop'", timeout: 30)
         app.buttons["send"].tap()
-        let ask = app.buttons["Get a reply"]
+        let ask = app.buttons["Generate reply"]
         XCTAssertTrue(ask.waitForExistence(timeout: 30), "A stopped reply can't be asked for again. On screen: \(visibleText(app))")
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'aborted'")).firstMatch.exists, "Stopping a reply is no error to tell about.")
         keepScreenshot(app, "Stopped reply")
@@ -421,17 +421,17 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 30))
         waitUntil(composer, "isEnabled == true", timeout: 60)
 
-        let chip = app.buttons["Who answers next: Auto"]
+        let chip = app.buttons["Reply from: Auto"]
         XCTAssertTrue(chip.waitForExistence(timeout: 20))
         chip.tap()
         // The sheet's row, not a row in the iPad's chat list behind it.
-        let choice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", member, "Answers your messages")).firstMatch
+        let choice = app.buttons.matching(NSPredicate(format: "identifier == 'speaker-choice' AND label CONTAINS %@", member)).firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 10))
         keepScreenshot(app, "Who answers next")
         choice.tap()
 
         let firstName = member.split(separator: " ").first.map(String.init) ?? member
-        XCTAssertTrue(app.buttons["Who answers next: \(firstName)"].waitForExistence(timeout: 10), "The dock does not show the chosen member.")
+        XCTAssertTrue(app.buttons["Reply from: \(firstName)"].waitForExistence(timeout: 10), "The dock does not show the chosen member.")
 
         composer.tap()
         composer.typeText(message)
@@ -439,7 +439,7 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(webText(app, [message]).waitForExistence(timeout: 30), "The sent message did not reach the transcript.")
         XCTAssertTrue(webText(app, replyHints).waitForExistence(timeout: 60), "No reply streamed into the transcript.")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)
-        XCTAssertTrue(app.buttons["Who answers next: \(firstName)"].exists, "The choice did not hold after sending.")
+        XCTAssertTrue(app.buttons["Reply from: \(firstName)"].exists, "The choice did not hold after sending.")
         keepScreenshot(app, "Group conversation")
     }
 
@@ -464,7 +464,7 @@ final class ConnectedJourneyTests: XCTestCase {
         let stage = app.descendants(matching: .any).matching(identifier: "stage").firstMatch
         if !stage.waitForExistence(timeout: 3) {
             // Beside the chat where there is room, above it on a phone.
-            app.buttons.matching(NSPredicate(format: "label IN {'Show character', 'Show or hide the character stage'}")).firstMatch.tap()
+            app.buttons.matching(NSPredicate(format: "label IN {'Show character', 'Toggle character stage'}")).firstMatch.tap()
         }
         XCTAssertTrue(stage.waitForExistence(timeout: 10), "The character stage did not open.")
         waitUntil(stage, "label CONTAINS 'joy'", timeout: 30)
@@ -549,7 +549,7 @@ final class ConnectedJourneyTests: XCTestCase {
             app.buttons.matching(NSPredicate(format: "identifier == 'extension-action' AND label == %@", label)).firstMatch
         }
 
-        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        app.buttons["Attachments and tools"].tap()
         XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10), "No extension rows. On screen: \(visibleText(app))")
         app.swipeUp()
         keepScreenshot(app, "Extension rows")
@@ -592,7 +592,7 @@ final class ConnectedJourneyTests: XCTestCase {
         // A picture, from the app's own menu into the chat. The page reports the progress, with a way to stop it.
         app.buttons["Copy"].firstMatch.tap()
         XCTAssertTrue(composer.waitForExistence(timeout: 10))
-        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        app.buttons["Attachments and tools"].tap()
         XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10))
         app.swipeUp()
         action("Generate Image").tap()
@@ -610,7 +610,7 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(webText(app, ["Is the lamp lit?"]).waitForExistence(timeout: 30), "The sent message did not reach the transcript.")
         XCTAssertTrue(webText(app, UIDevice.current.userInterfaceIdiom == .pad ? ["Course corrected", "ran the numbers"] : ["bakery", "hear me out", "7pm", "funniest"]).waitForExistence(timeout: 60), "No reply streamed into the transcript.")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 60)
-        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        app.buttons["Attachments and tools"].tap()
         XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10))
         app.swipeUp()
         XCTAssertTrue(action("Test tools").waitForExistence(timeout: 10), "No row for a button below the chat box. On screen: \(visibleText(app))")
@@ -625,7 +625,7 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back from the window.")
 
         // A menu that loads first comes up by itself, once the sheet is gone.
-        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        app.buttons["Attachments and tools"].tap()
         XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10))
         app.swipeUp()
         action("Test tools").tap()
@@ -638,7 +638,7 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(composer.waitForExistence(timeout: 10), "The chat did not come back from the loaded entry.")
 
         // What an extension keeps in view: one line below the header, which unfolds to all, and a tap there uses it.
-        app.buttons["Add and open: attachments, tools and SillyTavern"].tap()
+        app.buttons["Attachments and tools"].tap()
         XCTAssertTrue(action("Generate Image").waitForExistence(timeout: 10))
         app.swipeUp()
         action("Test tools").tap()
@@ -714,7 +714,7 @@ final class ConnectedJourneyTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: "persona-lock-chat").firstMatch.tap()
         waitUntil(current, "label CONTAINS 'Connected to Kestrel'", timeout: 10)
         app.descendants(matching: .any).matching(identifier: "persona-lock-character").firstMatch.tap()
-        waitUntil(current, "label CONTAINS 'Only for now. Sam is back'", timeout: 10)
+        waitUntil(current, "label CONTAINS 'Temporary. Switches back to Sam'", timeout: 10)
         keepScreenshot(app, "Persona for now")
     }
 
@@ -799,7 +799,7 @@ final class ConnectedJourneyTests: XCTestCase {
         app.buttons["send"].tap()
         XCTAssertTrue(webText(app, ["Generating an image"]).waitForExistence(timeout: 30), "No progress for the picture. On screen: \(visibleText(app))")
         leave(app)
-        openNotification([], "The picture is ready.", within: 120)
+        openNotification([], "The image is ready.", within: 120)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
         waitForPicture(app)
         keepScreenshot(app, "Picture after a notification")

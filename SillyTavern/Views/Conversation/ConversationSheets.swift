@@ -81,7 +81,7 @@ private struct ChatsSheet: View {
                     Task { await runtime.newChat(with: subject) }
                     sheet = nil
                 }
-                RowButton(title: "Rename this chat", systemImage: "pencil") {
+                RowButton(title: "Rename chat", systemImage: "pencil") {
                     newName = runtime.chat.name ?? ""
                     renaming = true
                 }
@@ -99,7 +99,7 @@ private struct ChatsSheet: View {
             }
         }
         .task { chats = await runtime.chats(of: subject) }
-        .alert("Rename this chat", isPresented: $renaming) {
+        .alert("Rename chat", isPresented: $renaming) {
             TextField("Chat name", text: $newName)
             Button("Rename") {
                 let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -120,7 +120,7 @@ private struct ChatsSheet: View {
                 }
             }
         } message: {
-            Text("SillyTavern deletes the chat file from the server.")
+            Text("This action cannot be undone.")
         }
     }
 }
@@ -136,7 +136,7 @@ private struct AISheet: View {
         PaletteSheet(title: "Model and sampler") {
             if let config = runtime.aiConfig {
                 if !config.profiles.isEmpty {
-                    RowGroup(title: "Connection profile") {
+                    RowGroup(title: "Connection Profile") {
                         ForEach(config.profiles) { profile in
                             ChoiceRow(title: profile.name, subtitle: profile.detail, selected: profile.id == config.selectedProfile) {
                                 Task { await runtime.setConnectionProfile(profile.id) }
@@ -207,7 +207,7 @@ private struct AISheet: View {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 120)
             }
             RowGroup {
-                SillyTavernRow(title: "All settings in SillyTavern", systemImage: "slider.horizontal.3", panel: "AI Response Configuration")
+                SillyTavernRow(title: "AI Response Configuration", systemImage: "slider.horizontal.3", panel: "AI Response Configuration")
             }
         }
         .task {
@@ -246,7 +246,7 @@ private struct QuickReplyList: View {
     var body: some View {
         PaletteSheet(title: title, back: isRoot ? nil : { path.removeLast() }) {
             if sets.isEmpty {
-                Text("No Quick Reply sets are active for this chat. Sets are made and switched on in SillyTavern.")
+                Text("No active Quick Reply sets.")
                     .font(palette.font(.body))
                     .foregroundStyle(palette.secondary)
             }
@@ -259,7 +259,7 @@ private struct QuickReplyList: View {
             }
             if isRoot {
                 RowGroup {
-                    SillyTavernRow(title: "Edit Quick Replies in SillyTavern", subtitle: "Pins are saved in SillyTavern, for your account", systemImage: "square.and.pencil", panel: "Quick Reply")
+                    SillyTavernRow(title: "Edit Quick Replies", systemImage: "square.and.pencil", panel: "Quick Reply")
                 }
             }
         }
@@ -286,7 +286,7 @@ private struct QuickReplyList: View {
                         .frame(width: 44, height: 44)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(reply.pinned ? "Unpin from the bar" : "Pin to the bar")
+                .accessibilityLabel(reply.pinned ? "Unpin" : "Pin")
             }
         }
     }
@@ -317,12 +317,12 @@ private struct ToolsSheet: View {
     }
 
     private func overview(_ extensions: ActionRows) -> some View {
-        PaletteSheet(title: "Add and open") {
+        PaletteSheet(title: "Attachments and tools") {
             RowGroup {
-                RowButton(title: "Attach a photo", subtitle: "Goes with your next message", systemImage: "photo") {
+                RowButton(title: "Attach photo", systemImage: "photo") {
                     choosingPhotos = true
                 }
-                RowButton(title: "Attach a file", subtitle: "Text, documents and images", systemImage: "paperclip") {
+                RowButton(title: "Attach file", subtitle: "Text, documents and images", systemImage: "paperclip") {
                     choosingFiles = true
                 }
             }
@@ -331,7 +331,7 @@ private struct ToolsSheet: View {
                 SillyTavernRow(title: "World Info", systemImage: "book", panel: "World Info")
                 SillyTavernRow(title: "Author’s Note", systemImage: "note.text", panel: "Author’s Note")
                 SillyTavernRow(title: "Extensions", systemImage: "square.grid.2x2", panel: "Extensions")
-                SillyTavernRow(title: "This chat, original interface", systemImage: "globe", panel: nil)
+                SillyTavernRow(title: "Current chat", systemImage: "globe", panel: nil)
             }
         }
         .photosPicker(isPresented: $choosingPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
@@ -353,7 +353,7 @@ private struct ToolsSheet: View {
         Task {
             let files = await pick()
             if files.isEmpty {
-                runtime.notice = "Those files couldn’t be read."
+                runtime.notice = "Could not read the files."
             } else {
                 await runtime.attach(files, in: thread)
             }
@@ -397,23 +397,24 @@ private struct SpeakerSheet: View {
     @Environment(STRuntime.self) private var runtime
 
     var body: some View {
-        PaletteSheet(title: "Who answers next") {
+        PaletteSheet(title: "Reply from") {
             RowGroup {
-                ChoiceRow(title: "Automatic", subtitle: "SillyTavern’s group reply order decides", selected: runtime.nextSpeaker == nil) {
+                ChoiceRow(title: "Automatic", subtitle: "Uses the group reply strategy", selected: runtime.nextSpeaker == nil) {
                     runtime.nextSpeaker = nil
                     sheet = nil
                 }
                 ForEach(runtime.chat.groupMembers, id: \.self) { member in
-                    ChoiceRow(title: runtime.character(member)?.name ?? member, subtitle: "Answers your messages", selected: runtime.nextSpeaker == member) {
+                    ChoiceRow(title: runtime.character(member)?.name ?? member, selected: runtime.nextSpeaker == member) {
                         runtime.nextSpeaker = member
                         sheet = nil
                     } leading: {
                         AvatarView(url: runtime.images.avatarThumbnail(file: member), loader: runtime.images, name: runtime.character(member)?.name ?? member, width: 32)
                     }
+                    .accessibilityIdentifier("speaker-choice")
                 }
             }
             RowGroup {
-                SillyTavernRow(title: "Group settings in SillyTavern", subtitle: "Reply strategy, muting, auto mode", systemImage: "person.2", panel: "Group editor")
+                SillyTavernRow(title: "Group settings", systemImage: "person.2", panel: "Group editor")
             }
         }
     }
@@ -465,15 +466,15 @@ struct MessageMenu: View {
         let copy = Item(title: "Copy", symbol: "doc.on.doc") { [text = request.text] in UIPasteboard.general.string = text }
         let edit = Item(title: "Edit", symbol: "pencil") { await runtime.editMessage(ref: ref) }
         var rest: [Item] = [
-            Item(title: "Branch from here", symbol: "arrow.triangle.branch") { await runtime.messageAction(.branch, ref: ref) },
-            Item(title: "Checkpoint", symbol: "flag") { await runtime.messageAction(.checkpoint, ref: ref) },
+            Item(title: "Create branch", symbol: "arrow.triangle.branch") { await runtime.messageAction(.branch, ref: ref) },
+            Item(title: "Create checkpoint", symbol: "flag") { await runtime.messageAction(.checkpoint, ref: ref) },
         ]
         if request.isHidden {
-            rest.append(Item(title: "Show to the AI again", symbol: "eye") { await runtime.messageAction(.unhide, ref: ref) })
+            rest.append(Item(title: "Include in prompts", symbol: "eye") { await runtime.messageAction(.unhide, ref: ref) })
         } else if !request.isSystem {
-            rest.append(Item(title: "Hide from prompt", symbol: "eye.slash") { await runtime.messageAction(.hide, ref: ref) })
+            rest.append(Item(title: "Exclude from prompts", symbol: "eye.slash") { await runtime.messageAction(.hide, ref: ref) })
         }
-        rest.append(Item(title: "More in SillyTavern", symbol: "arrow.up.forward.square") { await runtime.messageAction(.openInSillyTavern, ref: ref) })
+        rest.append(Item(title: "Open in SillyTavern", symbol: "arrow.up.forward.square") { await runtime.messageAction(.openInSillyTavern, ref: ref) })
         rest.append(Item(title: "Delete", symbol: "trash", destructive: true) { await runtime.deleteWithUndo(ref: ref) })
         return (request.isUser ? [edit, copy] : [copy, edit]) + rest
     }

@@ -27,7 +27,7 @@ Settings → Server shows the connection state, SillyTavern version and signed-i
 - **A favourites strip** of avatars sits above the list. It holds the user's SillyTavern favourites, even ones with no chat yet.
 - **Search** covers character names and message text.
 - The user's **persona avatar** sits in the corner and opens Settings.
-- Long-pressing a row offers Add to or Remove from favourites, New chat, Profile and Delete chat.
+- Long-pressing a row offers Add to or Remove from Favorites, New chat, Profile and Delete chat.
 - Loading shows avatar-shaped placeholders that follow the active avatar shape.
 
 ## Library
@@ -94,13 +94,13 @@ Swipes are first-class.
 - Return inserts a newline. Send is the paper-plane button, which becomes **Stop** while generating.
 - A key row above the keyboard adds `*…*`, `"…"`, `/` and `{{ }}`.
 - Typing `/` or `{{` opens compact autocomplete. It is a rebuilt, phone-sized list instead of SillyTavern's full-screen signature popup.
-- The ≡ button opens **Add and open**:
+- The ≡ button opens **Attachments and tools**:
   - attach a file
   - the buttons of SillyTavern's extensions, such as Generate Image, with their own icons; a button with more behind it opens a submenu
   - World Info, Author's Note, Extensions and this chat in the original interface, each opening in full SillyTavern
 
 ### Message actions
-Long-pressing a message opens a menu: Copy, Edit, Branch from here, Checkpoint, Hide from prompt, More in SillyTavern, and Delete. Below them are the buttons extensions add to messages. On the user's own messages **Edit comes first**, because editing one's own message is the common case. Delete offers undo.
+Long-pressing a message opens a menu: Copy, Edit, Create branch, Create checkpoint, Exclude from prompts, Open in SillyTavern, and Delete. Below them are the buttons extensions add to messages. On the user's own messages **Edit comes first**, because editing one's own message is the common case. Delete offers undo.
 
 ### AI configuration
 The sliders sheet holds what people tune mid-chat:
@@ -112,15 +112,15 @@ The sliders sheet holds what people tune mid-chat:
 
 The persona is not among these quick controls. The chat's title sheet shows who the user is in this chat, and why, under **You**. It opens the persona page:
 
-- The persona in use and the reason: locked to this chat, connected to the character or group, the default, or only for now. "Only for now" names who is back the next time the chat opens.
-- Three switches, SillyTavern's own locks: **In this chat**, **With** the character or group, and **By default**.
+- The persona in use and the reason: locked to this chat, connected to the character or group, the default, or temporary. A temporary one names the persona it switches back to when the chat is reopened.
+- Three switches, SillyTavern's own locks: **Chat**, **Character** or **Group**, and **Default**.
 - All personas, with marks for their locks. A tap switches.
-- **Manage personas in SillyTavern** for descriptions, pictures, lorebooks and backups.
+- **Persona Management** for descriptions, pictures, lorebooks and backups.
 
-When several personas are connected and SillyTavern is set to allow that, opening the chat asks **Who are you here?** It offers the connected personas, **Remember for this chat**, and **None**.
+When several personas are connected and SillyTavern is set to allow that, opening the chat asks **Select Persona** It offers the connected personas, **Lock to this chat**, and **None**.
 
 ### Groups
-Group chats add **Who answers next**: Automatic (SillyTavern's group reply order) or a specific member. A link opens group settings in SillyTavern.
+Group chats add **Reply from**: Automatic (SillyTavern's group reply order) or a specific member. A link opens group settings in SillyTavern.
 
 ### New chat and empty states
 A new chat shows the character's greeting and offers its alternate greetings as swipes. A character with no chats starts directly in a new one.

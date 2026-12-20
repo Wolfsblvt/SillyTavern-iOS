@@ -8,8 +8,8 @@ enum STBridgeError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notReady: "SillyTavern isn't ready yet."
-        case .badResponse: "SillyTavern sent an answer the app couldn't read."
+        case .notReady: "SillyTavern is still loading."
+        case .badResponse: "Could not read SillyTavern's response."
         case .page(let message): message
         }
     }

@@ -108,7 +108,7 @@ private struct ConnectedRoot: View {
         ) { _ in
             BasicAuthFields(runtime: runtime)
         } message: { request in
-            Text(request.failedBefore ? "That user name or password didn't work. Try again." : "This SillyTavern server asks for a user name and password.")
+            Text(request.failedBefore ? "Incorrect user name or password." : "The server requires a user name and password.")
         }
         .task(id: optionsKey) {
             runtime.pageOptions = model.settings.pageOptions(dark: palette.dark, textSize: messageTextSize)
@@ -297,8 +297,8 @@ private struct EmptyDetail: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text("Pick a chat").font(palette.font(.title))
-            Text("Your conversations are on the left. The Library has everyone else.")
+            Text("No chat selected").font(palette.font(.title))
+            Text("Select a chat or a character from the list.")
                 .font(palette.font(.body))
                 .foregroundStyle(palette.secondary)
                 .multilineTextAlignment(.center)
@@ -340,7 +340,7 @@ private struct OfflineBar: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(palette.danger)
-            Text("Can’t reach \(server). What’s on screen stays readable.")
+            Text("No connection to \(server).")
                 .font(palette.font(.meta).weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
             Button("Retry", action: retry)

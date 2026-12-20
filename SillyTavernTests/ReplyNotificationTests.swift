@@ -101,8 +101,8 @@ struct ReplyNotificationTests {
         let replies = try JSONDecoder().decode([String: [STPendingReply]].self, from: Data(json.utf8))["replies"]
         let picture = try #require(replies?.first)
         let ticket = ReplyTicket(picture, server: UUID(), speaker: "Tomo", group: nil)
-        #expect(ReplyNotifications.content(for: ticket, .ready)?.body == "The picture is ready.")
-        #expect(ReplyNotifications.content(for: ticket, .failed)?.body == "The picture couldn’t be generated.")
+        #expect(ReplyNotifications.content(for: ticket, .ready)?.body == "The image is ready.")
+        #expect(ReplyNotifications.content(for: ticket, .failed)?.body == "The image could not be generated.")
         #expect(ReplyTicket(encoded: ticket.encoded) == ticket)
     }
 

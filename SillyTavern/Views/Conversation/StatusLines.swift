@@ -72,7 +72,7 @@ struct StatusLines: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(lines.count > 1 ? "\(line.label): \(line.text), and \(lines.count - 1) more" : "\(line.label): \(line.text)")
-        .accessibilityHint("Shows everything extensions keep in view")
+        .accessibilityHint("Shows all status lines")
     }
 
     // MARK: Unfolded
@@ -110,7 +110,7 @@ struct StatusLines: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Show only one line")
+            .accessibilityLabel("Collapse")
         }
     }
 

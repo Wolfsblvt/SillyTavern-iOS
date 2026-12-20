@@ -54,7 +54,7 @@ struct ListPane: View {
                 } label: {
                     Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44)
                 }
-                .accessibilityLabel("Add or import a character in SillyTavern")
+                .accessibilityLabel("Add character")
             }
             Button {
                 navigator.showSettings = true
@@ -131,7 +131,7 @@ private struct ChatsResults: View {
                             }
                         }
                         if !matches.isEmpty {
-                            Text("In messages")
+                            Text("Messages")
                                 .font(palette.font(.section))
                                 .padding(.top, rows.isEmpty ? 0 : 16)
                                 .padding(.bottom, 4)
@@ -157,11 +157,11 @@ private struct ChatsResults: View {
     }
 
     private func emptyText(_ q: String) -> String {
-        if q.isEmpty { return "No chats yet. Pick someone in the Library to start one." }
+        if q.isEmpty { return "No chats. Select a character in the Library to start one." }
         guard let found, found.query == q else { return "Searching messages…" }
         return found.matches == nil
-            ? "No name matches “\(query)”. The messages couldn’t be searched."
-            : "Nothing matches “\(query)” in names or messages."
+            ? "No matching names. Could not search the messages."
+            : "No results for “\(query)”."
     }
 }
 
@@ -251,7 +251,7 @@ private struct FavouritesStrip: View {
                 }
                 .padding(.vertical, 4)
             }
-            .accessibilityLabel("Favourites")
+            .accessibilityLabel("Favorites")
         }
     }
 
@@ -310,7 +310,7 @@ private struct ChatRow: View {
         .accessibilityElement(children: .combine)
         .contextMenu {
             if case .character(let avatar) = subject, let character = runtime.character(avatar) {
-                Button(character.fav ? "Remove from favourites" : "Add to favourites", systemImage: "star") {
+                Button(character.fav ? "Remove from Favorites" : "Add to Favorites", systemImage: "star") {
                     Task { await runtime.setFavourite(avatar, !character.fav) }
                 }
             }
@@ -330,7 +330,7 @@ private struct ChatRow: View {
                 Task { await runtime.deleteChat(of: subject, fileName: chat.fileName) }
             }
         } message: {
-            Text("SillyTavern deletes the chat file from the server.")
+            Text("This action cannot be undone.")
         }
     }
 }
@@ -412,7 +412,7 @@ private struct LibraryResults: View {
                 }
             }
             if characters.isEmpty && groups.isEmpty {
-                Text("No characters match.\nNew characters are created or imported in full SillyTavern.")
+                Text("No characters found.")
                     .font(palette.font(.body))
                     .foregroundStyle(palette.secondary)
                     .multilineTextAlignment(.center)
@@ -464,7 +464,7 @@ private struct CharacterCard: View {
                             .padding(6)
                             .background(Circle().fill(.black.opacity(0.45)))
                             .padding(6)
-                            .accessibilityLabel("Favourite")
+                            .accessibilityLabel("Favorite")
                     }
                 }
                 Text(character.name).font(palette.font(.speaker)).lineLimit(1)

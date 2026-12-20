@@ -20,7 +20,7 @@ The app runs the real SillyTavern page, so extensions load and run as they do in
 | Windows an extension puts straight on the page | Fill the area below a title bar of the app if a button in the app opened them. Anything else floating there appears, but can end up under native controls |
 | Prompt interceptors, function tools | Not affected by the view, not tested separately |
 | Events | Arrive as in a browser. Until 2026-12-18 `GENERATION_ENDED` didn't, because SillyTavern reads it off its Stop button, which the app had taken out of the layout; the button now keeps its layout and stays invisible |
-| Entries in the wand menu, buttons beside or below the input | Rows in **Add and open** (needs [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)). SillyTavern's own extensions are among them: Generate Image, Caption, Gallery, TTS, Translate, Token Counter, Data Bank |
+| Entries in the wand menu, buttons beside or below the input | Rows in **Attachments and tools** (needs [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)). SillyTavern's own extensions are among them: Generate Image, Caption, Gallery, TTS, Translate, Token Counter, Data Bank |
 | Buttons on a message (the "…" menu) | Rows in the native message menu (needs [#6434](https://github.com/SillyTavern/SillyTavern/pull/6434)) |
 | Movable panels | Fill the area below a title bar of the app, however they were opened |
 | A bar above the chat, such as Top Info Bar's | **Hidden** |

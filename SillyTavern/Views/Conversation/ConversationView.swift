@@ -272,7 +272,7 @@ private struct ConversationHeader: View {
                 AvatarView(url: runtime.avatarURL(of: subject), loader: runtime.images, name: name, width: 36)
                     .frame(width: 44, height: 44)
             }
-            .accessibilityLabel(navigator.wide ? "\(name), profile" : "Show or hide the character stage")
+            .accessibilityLabel(navigator.wide ? "\(name), profile" : "Toggle character stage")
             Button {
                 sheet = .chats
             } label: {
@@ -592,7 +592,7 @@ private struct Dock: View {
             if runtime.chat.replyMissing {
                 // Stopped, deleted or never asked for. After a failure the page offers this itself.
                 if !runtime.chat.generating, !runtime.chat.replyFailed {
-                    chip(label: "Get a reply", systemImage: "sparkles") {
+                    chip(label: "Generate reply", systemImage: "sparkles") {
                         Task { await runtime.getReply() }
                     }
                 }
@@ -604,7 +604,7 @@ private struct Dock: View {
                 HStack(spacing: 6) {
                     if runtime.chat.groupId != nil {
                         chip(label: speakerLabel, systemImage: "person.2") { sheet = .speaker }
-                            .accessibilityLabel("Who answers next: \(speakerLabel)")
+                            .accessibilityLabel("Reply from: \(speakerLabel)")
                     }
                     ForEach(pinned, id: \.key) { reply in
                         chip(label: reply.label, systemImage: nil) {
@@ -661,10 +661,10 @@ private struct Dock: View {
                     .font(.system(size: 19, weight: .medium))
                     .frame(width: 40, height: 44)
             }
-            .accessibilityLabel("Add and open: attachments, tools and SillyTavern")
+            .accessibilityLabel("Attachments and tools")
 
             // What the user has typed stays while the server is away; sending waits for it.
-            TextField(runtime.phase == .ready ? "Message \(addressee)" : "Waiting for the server…", text: text, selection: $selection, axis: .vertical)
+            TextField(runtime.phase == .ready ? "Message \(addressee)" : "Not connected", text: text, selection: $selection, axis: .vertical)
                 .font(palette.font(.message))
                 .lineLimit(1...7)
                 .focused($fieldFocused)
@@ -747,7 +747,7 @@ private struct AttachmentStrip: View {
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(attachments.count == 1 ? "Remove the attachment" : "Remove the attachments")
+            .accessibilityLabel(attachments.count == 1 ? "Remove attachment" : "Remove attachments")
         }
         .padding(.leading, 12)
         .frame(minHeight: 44)
@@ -763,7 +763,7 @@ private struct AttachmentStrip: View {
 
     private var size: String {
         let bytes = Int64(attachments.reduce(0) { $0 + $1.size })
-        return "Goes with your next message · " + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
 }
 
@@ -788,7 +788,7 @@ private struct SwipeBar: View {
                 .font(palette.font(.meta).monospacedDigit())
                 .foregroundStyle(palette.secondary)
                 .frame(minWidth: 40)
-                .accessibilityLabel("\(last.isGreeting ? "Greeting" : "Alternative") \(last.swipeId + 1) of \(count)")
+                .accessibilityLabel("\(last.isGreeting ? "Greeting" : "Swipe") \(last.swipeId + 1) of \(count)")
             Button {
                 Task { await runtime.swipe(.right) }
             } label: {
@@ -820,7 +820,7 @@ private struct SwipeBar: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(last.isGreeting ? "Greetings" : "Alternatives for the last reply")
+        .accessibilityLabel(last.isGreeting ? "Greetings" : "Swipes")
     }
 }
 
