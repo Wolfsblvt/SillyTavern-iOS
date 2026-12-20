@@ -87,6 +87,15 @@ struct ReplyNotificationTests {
         #expect(opened.chatId == "Tomo - 1")
     }
 
+    @Test func leadsToTheMessageUnlessItFailed() throws {
+        let reply = try #require(try pending(#"{"replies":[{"id":"reply-1","chatId":"Tomo - 1","groupId":null,"avatar":"Tomo.png","kind":"reply","message":12}],"headers":{}}"#).replies.first)
+        let ticket = ReplyTicket(reply, server: UUID(), speaker: "Tomo", group: nil)
+        let ready = try #require(ReplyNotifications.content(for: ticket, .ready))
+        #expect(ReplyNotifications.ticket(in: ready)?.message == 12)
+        let failed = try #require(ReplyNotifications.content(for: ticket, .failed))
+        #expect(ReplyNotifications.ticket(in: failed)?.message == nil)
+    }
+
     @Test func tellsPicturesFromReplies() throws {
         let json = #"{"replies":[{"id":"image-1","chatId":"Tomo - 1","groupId":null,"avatar":"Tomo.png","kind":"image","date":1}]}"#
         let replies = try JSONDecoder().decode([String: [STPendingReply]].self, from: Data(json.utf8))["replies"]

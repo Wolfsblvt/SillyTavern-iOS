@@ -183,7 +183,7 @@ final class STRuntime: NSObject {
     /// The page has to be loaded again before it can answer: its process ended, or a reload failed.
     private var pageNeedsLoad = false
     /// The chat that was open when the page reloaded, to open again once it is back.
-    private var reopenAfterLoad: (subject: STSubject, chatId: String?)?
+    private var reopenAfterLoad: (subject: STSubject, chatId: String?, message: Int?)?
 
     init(profile: ServerProfile, credentials: CredentialStore = CredentialStore()) {
         self.profile = profile
@@ -251,24 +251,24 @@ final class STRuntime: NSObject {
 
     private func rememberOpenChat() {
         if reopenAfterLoad == nil, let subject = chat.subject {
-            reopenAfterLoad = (subject, chat.chatId)
+            reopenAfterLoad = (subject, chat.chatId, nil)
         }
     }
 
     private func reopenChat() {
         guard let reopen = reopenAfterLoad else { return }
         Task {
-            await open(reopen.subject, chatFile: reopen.chatId)
+            await open(reopen.subject, chatFile: reopen.chatId, message: reopen.message)
             reopenAfterLoad = nil
         }
     }
 
     /// Opens a chat now, or as soon as SillyTavern is there.
-    func openOnceReady(_ subject: STSubject, chatFile: String) {
+    func openOnceReady(_ subject: STSubject, chatFile: String, message: Int? = nil) {
         if bridge.origin != nil, phase == .ready {
-            Task { await open(subject, chatFile: chatFile) }
+            Task { await open(subject, chatFile: chatFile, message: message) }
         } else {
-            reopenAfterLoad = (subject, chatFile)
+            reopenAfterLoad = (subject, chatFile, message)
         }
     }
 
@@ -860,9 +860,11 @@ final class STRuntime: NSObject {
         await perform(method, args.merging(["thread": thread.arguments]) { own, _ in own })
     }
 
-    func open(_ subject: STSubject, chatFile: String? = nil) async {
+    /// With a message, the chat shows where that one begins instead of its end.
+    func open(_ subject: STSubject, chatFile: String? = nil, message: Int? = nil) async {
         var args = Self.arguments(for: subject)
         if let chatFile { args["chat"] = chatFile }
+        if let message { args["message"] = message }
         await switchChat(to: subject, "openChat", args)
     }
 

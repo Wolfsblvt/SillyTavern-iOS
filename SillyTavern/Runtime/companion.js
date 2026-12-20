@@ -544,7 +544,11 @@
      * as a switch of its own would end the persona question the first is waiting on.
      */
     function openChat(args) {
-        const { avatar = null, groupId = null, chat = null } = args;
+        const { avatar = null, groupId = null, chat = null, message = null } = args;
+        // The screen it leads to asks as well, and knows nothing of the message.
+        const isSame = landing && landing.avatar === avatar && landing.groupId === groupId && (!chat || landing.chat === chat);
+        if (message !== null) landing = { avatar, groupId, chat, message };
+        else if (!isSame) landing = null;
         if (opening && opening.avatar === avatar && opening.groupId === groupId && (!chat || opening.chat === chat)) return opening.done;
         const done = switchChat(() => selectChat(args));
         const mine = opening = { avatar, groupId, chat, done };
@@ -552,7 +556,10 @@
         done.then(finish, finish);
         return done;
     }
-    const newChat = (args) => switchChat(() => startChat(args));
+    function newChat(args) {
+        landing = null;
+        return switchChat(() => startChat(args));
+    }
 
     async function selectChat({ avatar = null, groupId = null, chat = null }) {
         const isThere = () => {
@@ -560,7 +567,7 @@
             return active.avatar === avatar && active.groupId === groupId && (!chat || active.chatId === chat);
         };
         await closePanels();
-        if (isThere()) return;
+        if (isThere()) return void land();
         if (!groupId && !ctx().characters.some((ch) => ch.avatar === avatar)) throw new Error('That character is no longer on the server.');
         // SillyTavern doesn't switch away from a chat it is writing in.
         if (ctx().isGenerating()) throw new Error('SillyTavern is still writing in the open chat. Wait for it or stop it, then open this one.');
@@ -693,6 +700,9 @@
     /** Without a width, the chat is thousands of screens long and scrolls anywhere. */
     let hadNoWidth = false;
 
+    /** The message a tapped notification is about. It may come only after its chat is open, when SillyTavern fetches it. */
+    let landing = null;
+
     const transcript = () => document.getElementById('chat');
 
     /** Where the part of the chat begins that the native header doesn't cover. */
@@ -762,6 +772,24 @@
         observer.observe(chat);
     }
 
+    /** Shows where the message of a tapped notification begins, or the end of the chat if it fits from there. */
+    function land() {
+        const active = activeThread();
+        if (!landing || active.avatar !== landing.avatar || active.groupId !== landing.groupId || active.chatId !== landing.chat) return;
+        const chat = ctx().chat;
+        const message = chat[landing.message];
+        // The user has gone on.
+        if (message?.is_user) landing = null;
+        // It is still being written, or it has been shown and nothing has changed since.
+        if (!message || message.is_user || message.mes === landing.shown) return;
+        if (ctx().isGenerating() && landing.message === chat.length - 1) return;
+        const element = transcript().querySelector(`.mes[mesid="${landing.message}"]`);
+        if (!element?.getClientRects().length) return;
+        landing.shown = message.mes;
+        transcript().scrollTop += element.getBoundingClientRect().top - visibleTop();
+        lastPlace = readPlace();
+    }
+
     /**
      * Turning the device or resizing the window breaks every line anew. What was being read is still there after that.
      * iOS turns the page in steps: the width changes, for a moment there is none, and then the height changes. By
@@ -770,6 +798,8 @@
     function keepPlaceWhenSizeChanges() {
         notePlace();
         transcript().addEventListener('scroll', notePlace, { passive: true });
+        // From the first touch on, the user decides where to read.
+        for (const type of ['touchstart', 'wheel']) transcript().addEventListener(type, () => { landing = null; }, { passive: true });
         // Made after SillyTavern's own observer, so it has the last word here too.
         new ResizeObserver(() => {
             const { clientWidth, clientHeight } = transcript();
@@ -1694,7 +1724,7 @@
         if (missing.length) return giveUp({ missing });
         const c = ctx();
         const types = c.eventTypes;
-        const pushChat = debounce(() => { showFailure(); notePlace(); post('chat', chatState()); }, 40);
+        const pushChat = debounce(() => { showFailure(); notePlace(); land(); post('chat', chatState()); }, 40);
         c.eventSource.on(types.GENERATION_STARTED, (type, _options, dryRun) => {
             if (!dryRun && type !== 'quiet') failure = null;
         });
@@ -1759,7 +1789,16 @@
         c.overrideReplyRecovery?.(true);
         // The app asks iOS to wait for these while the page is suspended, so it can say that a reply is ready.
         if (c.getPendingReplies) {
-            const pushPending = () => post('pendingReplies', { replies: c.getPendingReplies(), headers: c.getRequestHeaders() });
+            // Which message a reply will be is clear as long as its request has only just been sent.
+            const messages = new Map();
+            const messageOf = ({ id, kind }) => {
+                if (!messages.has(id)) messages.set(id, { reply: ctx().chat.length, swipe: ctx().chat.length - 1 }[kind] ?? null);
+                return messages.get(id);
+            };
+            const pushPending = () => {
+                const replies = c.getPendingReplies().map((reply) => ({ ...reply, message: messageOf(reply) }));
+                post('pendingReplies', { replies, headers: c.getRequestHeaders() });
+            };
             c.eventSource.on(types.PENDING_REPLIES_CHANGED, pushPending);
             pushPending();
         }

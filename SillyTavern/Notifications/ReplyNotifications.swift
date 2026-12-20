@@ -52,6 +52,9 @@ final class ReplyNotifications {
         }
         content.sound = .default
         content.threadIdentifier = ticket.subject?.key ?? ""
+        var ticket = ticket
+        // Why it failed is said at the end of the chat.
+        if outcome == .failed { ticket.message = nil }
         if let encoded = ticket.encoded { content.userInfo = [ticketKey: encoded] }
         return content
     }

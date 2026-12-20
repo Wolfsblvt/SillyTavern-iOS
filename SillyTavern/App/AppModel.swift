@@ -71,7 +71,7 @@ final class AppModel {
         switchTo(profile)
         navigator.showSettings = false
         navigator.show(.chat(subject), fromList: true)
-        runtime?.openOnceReady(subject, chatFile: ticket.chatId)
+        runtime?.openOnceReady(subject, chatFile: ticket.chatId, message: ticket.message)
     }
 
     /// Takes a character card from Files or another app. It waits until a server is connected.

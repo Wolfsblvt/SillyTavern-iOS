@@ -9,6 +9,8 @@ struct STPendingReply: Decodable, Equatable, Identifiable, Sendable {
     var avatar: String?
     /// What it is, such as `reply`, `swipe` or `image`.
     var kind: String?
+    /// Its place in the chat, if it is known before it is there.
+    var message: Int?
 }
 
 /// The replies the page waits for, and the headers its own requests to the server carry.
@@ -30,6 +32,8 @@ struct ReplyTicket: Codable, Equatable, Sendable {
     var group: String?
     /// A picture instead of a reply.
     var isPicture = false
+    /// Where in the chat the notification leads. Nil for the end.
+    var message: Int?
     /// What the user wants to hear about.
     var announcesReply = true
     var announcesFailure = true
@@ -58,6 +62,7 @@ struct ReplyTicket: Codable, Equatable, Sendable {
         groupId = reply.groupId
         avatar = reply.avatar
         isPicture = reply.kind == "image"
+        message = reply.message
         self.speaker = speaker
         self.group = group
     }
