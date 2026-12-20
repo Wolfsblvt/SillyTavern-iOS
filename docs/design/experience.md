@@ -23,7 +23,7 @@ Settings → Server shows the connection state, SillyTavern version and signed-i
 
 ## Chats (home)
 
-- **One row per character or group**, not one per chat file. A row shows the avatar, the name, the last line of the most recent conversation, its time, and a dot when a reply or picture arrived while the chat wasn't on screen. The dot covers all of their chats; the list of chats in the title sheet and the profile shows which one is meant.
+- **One row per character or group**, not one per chat file. A row shows the avatar, the name, the last line of the most recent conversation, its time, and a dot when a reply or picture arrived while the chat wasn't on screen. The dot covers all of their chats; the list of chats in the title sheet and the profile shows which one is meant. Opening such a chat shows where the new part begins.
 - **A favourites strip** of avatars sits above the list. It holds the user's SillyTavern favourites, even ones with no chat yet.
 - **Search** covers character names and message text.
 - The user's **persona avatar** sits in the corner and opens Settings.

@@ -276,7 +276,7 @@ private struct ChatRow: View {
         let current = navigator.wide && runtime.chat.subject == subject
         let unread = UnreadReplies.shared.contains(subject, on: runtime.profile.id)
         Button {
-            Task { await runtime.open(subject, chatFile: chat.fileName) }
+            runtime.openListed(subject, chatFile: chat.fileName)
             navigator.show(.chat(subject), fromList: true)
         } label: {
             HStack(spacing: 12) {

@@ -604,8 +604,8 @@ final class STRuntime: NSObject {
         if changedChat {
             settledChat = state
         } else if !state.generating {
-            if state.hasNewMessage(since: settledChat), let thread = state.thread, thread != threadOnScreen {
-                UnreadReplies.shared.mark(thread, on: profile.id)
+            if let index = state.newMessages(since: settledChat), let thread = state.thread, thread != threadOnScreen {
+                UnreadReplies.shared.mark(thread, from: index, on: profile.id)
             }
             settledChat = state
         }
@@ -866,6 +866,13 @@ final class STRuntime: NSObject {
         if let chatFile { args["chat"] = chatFile }
         if let message { args["message"] = message }
         await switchChat(to: subject, "openChat", args)
+    }
+
+    /// Opens one of the listed chats, where its new messages begin if it has any. Showing the chat clears its mark,
+    /// so that is looked up first.
+    func openListed(_ subject: STSubject, chatFile: String) {
+        let message = UnreadReplies.shared.beginning(of: STThread(subject: subject, chatId: chatFile), on: profile.id)
+        Task { await open(subject, chatFile: chatFile, message: message) }
     }
 
     /// Starts a new chat with a character or group, optionally on one of the alternate greetings.

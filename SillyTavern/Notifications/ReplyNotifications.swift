@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             ReplyNotifications.shared.announce(ticket, outcome)
             // In the app, the page tells about new messages itself.
             if outcome == .ready, let thread = ticket.thread, UIApplication.shared.applicationState != .active {
-                UnreadReplies.shared.mark(thread, on: ticket.server)
+                UnreadReplies.shared.mark(thread, from: ticket.message, on: ticket.server)
             }
         }
         ReplyWaiter.shared.resume()

@@ -77,10 +77,10 @@ const groupLines = [
 
 /** Longer than any screen, to see where a chat opens. Each begins in its own words, so a test can't take another message for it. */
 const longReply = (opening) => [opening, ...Array.from({ length: 24 }, (_, i) => `${i + 1}. ${'One more thing about that evening, as it has to be told in order. '.repeat(3).trim()}`), 'And that is all of it.'].join('\n\n');
-const LONG = [[/take your time/i, longReply('So. The long version, then.')]];
+const LONG = [[/take your time/i, longReply('So. The long version, then.')], [/take a moment/i, longReply('Fine. From the start.')]];
 
 /** What is answered late: long after iOS has suspended an app in the background, or once the user has left the chat. */
-const SLOW = [[/take your time/i, 100_000], [/take a minute/i, 60_000], [/take a breath/i, 10_000]];
+const SLOW = [[/take your time/i, 100_000], [/take a minute/i, 60_000], [/take a breath|take a moment/i, 10_000]];
 const pauseFor = (text) => SLOW.find(([words]) => words.test(text))?.[1] ?? 0;
 const PICTURE_MS = 5000;
 /** Answered with an error every other time, so the next try works. */

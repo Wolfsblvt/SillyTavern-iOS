@@ -606,6 +606,7 @@
         const chat = ctx().chat;
         const last = chat[chat.length - 1];
         if (!last || last.is_user) throw new Error('There is no reply to swipe.');
+        landing = null;
         await ctx().swipe.to(null, 'right', { message: last, forceSwipeId: last.swipes?.length ?? 1 });
     }
 
@@ -700,7 +701,10 @@
     /** Without a width, the chat is thousands of screens long and scrolls anywhere. */
     let hadNoWidth = false;
 
-    /** The message a tapped notification is about. It may come only after its chat is open, when SillyTavern fetches it. */
+    /**
+     * Where to begin in a chat opened from a notification or with something new in it: the first message from this
+     * index on that the user didn't write. It may come only after the chat is open, when SillyTavern fetches it.
+     */
     let landing = null;
 
     const transcript = () => document.getElementById('chat');
@@ -772,18 +776,17 @@
         observer.observe(chat);
     }
 
-    /** Shows where the message of a tapped notification begins, or the end of the chat if it fits from there. */
+    /** Shows where the message to begin with starts, or the end of the chat if it fits from there. */
     function land() {
         const active = activeThread();
         if (!landing || active.avatar !== landing.avatar || active.groupId !== landing.groupId || active.chatId !== landing.chat) return;
         const chat = ctx().chat;
-        const message = chat[landing.message];
-        // The user has gone on.
-        if (message?.is_user) landing = null;
+        const index = chat.findIndex((message, i) => i >= landing.message && !message.is_user);
+        const message = chat[index];
         // It is still being written, or it has been shown and nothing has changed since.
-        if (!message || message.is_user || message.mes === landing.shown) return;
-        if (ctx().isGenerating() && landing.message === chat.length - 1) return;
-        const element = transcript().querySelector(`.mes[mesid="${landing.message}"]`);
+        if (!message || message.mes === landing.shown) return;
+        if (ctx().isGenerating() && index === chat.length - 1) return;
+        const element = transcript().querySelector(`.mes[mesid="${index}"]`);
         if (!element?.getClientRects().length) return;
         landing.shown = message.mes;
         transcript().scrollTop += element.getBoundingClientRect().top - visibleTop();
@@ -1725,6 +1728,8 @@
         const c = ctx();
         const types = c.eventTypes;
         const pushChat = debounce(() => { showFailure(); notePlace(); land(); post('chat', chatState()); }, 40);
+        // The user has gone on.
+        c.eventSource.on(types.MESSAGE_SENT, () => { landing = null; });
         c.eventSource.on(types.GENERATION_STARTED, (type, _options, dryRun) => {
             if (!dryRun && type !== 'quiet') failure = null;
         });
