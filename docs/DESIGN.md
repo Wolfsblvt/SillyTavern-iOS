@@ -206,7 +206,7 @@ All sizes follow the iOS Dynamic Type setting, including the accessibility sizes
 - **Phone (iPhone, Duo outer):** a single column navigation stack. The Chats and Library tabs sit at the bottom. The conversation transcript uses a 20px gutter and the full width.
 - **Wide (Duo inner landscape, iPad, large iPhones in landscape):** a 320px list pane beside the conversation. The list can hide for a wider chat. Duo inner landscape opens as a book split at the fold, with the character stage on one side and chat on the other; toggles swap the stage for the chat list or hide it for full-width chat.
 - **Tall (Duo inner portrait):** the stage is a 300px band above the chat with a 32px gutter.
-- **iPad:** list, conversation and a character column. Split View falls back to the phone or wide layout by width.
+- **iPad:** list, conversation and a character column, and buttons that hide either. Upright, an iPad has room for two, so the same toggles as on the open Duo put the character in the list's place. Split View falls back to the phone or wide layout by width.
 - **Stage:** on the phone, the stage opens as a 240px band from the header avatar, or stays on as a hero that folds away while reading back or typing. On Duo outer it is 190px.
 - **Bottom band:** the swipe bar, pinned Quick Replies and the Quick Reply tray live in one row directly above the composer.
 - **Touch:** every control is at least 44pt.
@@ -236,7 +236,7 @@ The iOS look uses system pills and 14px grouped corners.
 ## Components
 
 ### Conversation header
-A blurred tint bar with a back button, the character's avatar, and the character's name over the chat name. Tapping the avatar opens the stage. Tapping the name opens the character's chats and search. Trailing tools open the AI configuration sheet and, on wide layouts, toggle the side pane.
+A blurred tint bar with a back button, the character's avatar, and the character's name over the chat name. Tapping the avatar opens the stage on a phone, and the profile on wide layouts, where the stage has its own toggle. Tapping the name opens the character's chats and search. Trailing tools open the AI configuration sheet and, on wide layouts, toggle the side pane.
 
 ### Messages
 - **Flat (theme default for many themes):** AI text has no box. The user's own messages get a user-tint box with a border, indented 44px, because there is no avatar to tell turns apart.

@@ -4,7 +4,6 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.colorScheme) private var systemScheme
-    @Environment(\.horizontalSizeClass) private var sizeClass
     private let notifications = ReplyNotifications.shared
 
     var body: some View {
@@ -29,7 +28,7 @@ struct RootView: View {
         .onChange(of: notifications.tapped, initial: true) { _, ticket in
             guard let ticket else { return }
             notifications.tapped = nil
-            model.open(ticket, wide: sizeClass == .regular)
+            model.open(ticket)
         }
         .onOpenURL { model.take(card: $0) }
         .onChange(of: model.canImportCards, initial: true) { _, ready in
@@ -50,6 +49,7 @@ private struct ConnectedRoot: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     @ScaledMetric(relativeTo: .body) private var messageTextSize = Palette.TextStyle.message.size
+    @State private var window: CGSize = .zero
 
     var body: some View {
         ZStack {
@@ -113,8 +113,12 @@ private struct ConnectedRoot: View {
         .task(id: optionsKey) {
             runtime.pageOptions = model.settings.pageOptions(dark: palette.dark, textSize: messageTextSize)
         }
-        .onChange(of: sizeClass, initial: true) { _, size in
-            navigator.wide = size == .regular
+        .onGeometryChange(for: CGSize.self) { proxy in
+            let edges = proxy.safeAreaInsets
+            return CGSize(width: proxy.size.width + edges.leading + edges.trailing, height: proxy.size.height + edges.top + edges.bottom)
+        } action: { window = $0 }
+        .onChange(of: layout, initial: true) { _, layout in
+            if let layout { navigator.layout = layout }
         }
         .onChange(of: threadOnScreen, initial: true) { _, thread in
             runtime.threadOnScreen = thread
@@ -122,6 +126,11 @@ private struct ConnectedRoot: View {
         .onChange(of: OpenChat(subject: runtime.chat.subject, isSettled: runtime.isSettled)) { _, open in
             if open.isSettled { navigator.follow(open.subject) }
         }
+    }
+
+    /// Not known before the first measurement.
+    private var layout: AppLayout? {
+        window == .zero ? nil : AppLayout(window: window, isRegular: sizeClass == .regular)
     }
 
     /// Full SillyTavern shows whichever chat is open there.
@@ -211,12 +220,12 @@ private struct BasicAuthFields: View {
 /// Phone: Chats and Library tabs, each a stack. Wide: the list beside a detail stack.
 private struct MainView: View {
     @Environment(Navigator.self) private var navigator
-    @Environment(\.palette) private var palette
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         @Bindable var navigator = navigator
         if navigator.wide {
-            NavigationSplitView {
+            NavigationSplitView(columnVisibility: listVisibility) {
                 ListPane()
                     .navigationSplitViewColumnWidth(min: 300, ideal: 320, max: 380)
                     .toolbar(.hidden, for: .navigationBar)
@@ -242,7 +251,31 @@ private struct MainView: View {
                     }
                 }
             }
+            // The tabs stay at the bottom where an iPad would put them at the top, over the list.
+            .environment(\.horizontalSizeClass, .compact)
         }
+    }
+
+    /// The list can make room for the chat, but only for an open one.
+    private var showsList: Bool {
+        guard navigator.openChatSubject != nil else { return true }
+        return navigator.layout == .columns ? settings.listColumn : settings.beside == .list
+    }
+
+    /// iOS lets the user swipe the list in and out as well.
+    private var listVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { showsList ? .all : .detailOnly },
+            set: { visibility in
+                let shown = visibility != .detailOnly
+                guard navigator.openChatSubject != nil, shown != showsList else { return }
+                if navigator.layout == .columns {
+                    settings.listColumn = shown
+                } else {
+                    settings.beside = shown ? .list : .nothing
+                }
+            }
+        )
     }
 }
 

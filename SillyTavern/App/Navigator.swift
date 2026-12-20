@@ -1,6 +1,33 @@
 import Observation
 import SwiftUI
 
+/// How the app uses the room it has (docs/design/experience.md, "Devices").
+enum AppLayout: Equatable {
+    /// One stack of screens, as on an iPhone or the closed Duo.
+    case phone
+    /// The same with more room: the open Duo held upright, half an iPad.
+    case tall
+    /// The character or the list beside the chat: the open Duo, a large iPhone on its side, an upright iPad.
+    case wide
+    /// The list, the chat and the character: an iPad on its side.
+    case columns
+
+    /// The list keeps a column of its own, beside one stack.
+    var isWide: Bool { self == .wide || self == .columns }
+
+    init(window: CGSize, isRegular: Bool) {
+        if !isRegular {
+            self = .phone
+        } else if window.width >= 1100 {
+            self = .columns
+        } else if window.width > window.height || window.width >= 700 {
+            self = .wide
+        } else {
+            self = .tall
+        }
+    }
+}
+
 /// A screen pushed on a navigation stack.
 enum Route: Hashable {
     case profile(STSubject)
@@ -21,9 +48,9 @@ final class Navigator {
     var libraryPath: [Route] = []
     var detailPath: [Route] = []
     /// Opening the Duo, turning a large iPhone or resizing a window changes the layout. What was open stays open.
-    var wide = false {
+    var layout = AppLayout.phone {
         didSet {
-            guard wide != oldValue else { return }
+            guard wide != oldValue.isWide else { return }
             if wide {
                 detailPath = tab == .chats ? chatsPath : libraryPath
                 // The list can switch tabs meanwhile, and then this one would bring an old chat back.
@@ -35,6 +62,7 @@ final class Navigator {
             }
         }
     }
+    var wide: Bool { layout.isWide }
     var showSettings = false
 
     /// The stack the current layout pushes onto.
