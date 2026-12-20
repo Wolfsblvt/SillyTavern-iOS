@@ -147,25 +147,57 @@ Settings belong to the app. Everything else, from presets to lorebooks, lives in
   - Avatars: SillyTavern's avatar shape.
   - Colour: the theme's colour, or From character, which is a supporter extra.
   - Character stage: On demand or Always.
+  - Outer screen, on an iPhone Duo: see [Outer screen](#outer-screen).
   - Avatar and name on every message.
   - Text size follows iOS.
 - **Reading:** colour quoted speech; follow the reply while it streams.
 - **Gestures:** left edge goes back; drag the last reply to change swipe.
-- **Server:** connection, saved servers, sign out.
+- **Server:** connection, saved servers, sign out, and [Features & compatibility](#features--compatibility).
 - **Notifications:** reply finished, generation failed, only when I've left the chat.
-- **Support:** supporter extras.
 - **SillyTavern:** open full SillyTavern, User Settings, Extensions.
+- **About:** What's New, Roadmap & requests, Send feedback, Supporter extras.
 
 Checkboxes are SillyTavern's square checkboxes in the SillyTavern look.
 
+### Features & compatibility
+
+It describes the connected server. The first row shows the server, its SillyTavern version and the app version. Without a connection it shows the version and time of the last check. Features follow in groups, what is missing first:
+- **Requires SillyTavern x.y.z:** what a newer server adds, with a link to the update guide. Features that need a newer app get the same kind of group, with a link to the App Store.
+- **Requires an iPhone Duo**, on other devices.
+- **In the app.**
+- **In full SillyTavern:** each row opens the matching panel.
+
+### What's New
+
+The app's releases, newest first. A row opens the feature it names when there is a place to open. The app's version is separate from the server's SillyTavern version.
+
+### Roadmap & requests
+
+- The list comes from the app's GitHub issues, grouped as In development, Planned, Considering and Released. It can be searched and read without a GitHub account.
+- An issue shows its status, title and text. Voting and commenting open GitHub.
+- The time of the last update is always shown. Without GitHub, the last known list stays.
+
+### Send feedback
+
+1. Bug, Idea or Other, with a title and one or two fields. Matching issues appear while the title is typed.
+2. Include diagnostics is off. Switched on, it lists every entry with its value, and each can be left out: app version, device and iOS version, SillyTavern version, screen, last error category. Chats, characters, addresses and logs are never part of it.
+3. Send as a public GitHub issue or as a private message. Other starts as private.
+4. Preview shows the exact text and where it goes. A GitHub issue continues on GitHub, filled in.
+
 ## Supporter extras
 
-The sheet opens with **"Everything works without paying."** Extras are looks only:
-- **character colours:** the app's colour follows the character, picked from their avatar, with the standard colour as fallback
-- **extra app icons**
-- **per-character style overrides**
+One permanent purchase unlocks extra app icons, the colour from the character, and an own colour for single characters ([D22](../DECISIONS.md)). The sheet shows a small preview that follows the chosen icon and character, before and after the purchase. The button with the App Store's price stays in view; Restore Purchases is a row of its own. Supporters see a thank-you, and a filled heart in Settings that can be switched off. Every function, theme, look, server, update and notification stays free.
 
-One permanent purchase unlocks all three ([D22](../DECISIONS.md)). Purchase and restore go through the App Store. Every function, theme, look, server, update and notification stays free.
+## Outer screen
+
+On an open iPhone Duo, the outer screen can show the character to the outside ([D24](../DECISIONS.md)). It is off at first. Switching it on asks for the camera, because iOS shows content there only while the camera runs.
+
+- **Picture:** the character with their expression in front of the scene, or the full card without expressions.
+- **Book cover:** a cloth cover in the character's colour, with the picture in an arched window and the name below.
+- A new expression fades in. In a group it shows who spoke last. Messages never appear there.
+- It is on while a chat fills the open screen, and dark in full SillyTavern, in other apps and when the phone is closed.
+- The camera preview iOS asks for is a small round view in the chat header. It opens the setting, which shows it larger.
+- Without camera access, the switch is unavailable and a row leads to iOS Settings.
 
 ## Devices
 
@@ -185,5 +217,4 @@ These are recorded for their own planning, not missing from this design:
 
 - **World Info on mobile.** Wolf calls it the heart of SillyTavern; it needs its own planning session. Until then it opens in full SillyTavern.
 - **Apple Intelligence** for expression classification and character colour extraction is an idea to explore. It touches what runs natively, so it needs its own decision.
-- **Features & compatibility, What's New, Roadmap & requests and Send feedback.** They are decided and belong in Settings ([D23](../DECISIONS.md)). Their screens still need a rendered design for Wolf.
 - **Parallel chat histories** are not worth considering now.

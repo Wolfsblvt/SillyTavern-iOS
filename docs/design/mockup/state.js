@@ -11,7 +11,10 @@ export const state = {
     showStage: false, showList: true, linesOpen: hash.lines === 'open', collapsed: false,
     keyboard: false, generating: false, follow: true, loading: false, chatLoading: false,
     persona: 'sam', personaRemember: true, server: 'home', profile: 0, reasoning: 'Medium', temp: 0.9, preset: 0, speaker: 'auto',
-    query: '', libQuery: '', libTag: '', search: null, failNext: false, sheet: null, supporter: false,
+    query: '', libQuery: '', libTag: '', search: null, failNext: false, sheet: null, supporter: hash.supporter === '1',
+    // iOS asks for the camera once, the first time the outer screen is switched on.
+    camera: hash.outer ? 'allowed' : 'ask', issueQuery: '', sample: { char: 'mirelle', icon: 1 },
+    fb: { kind: 'bug', title: '', what: '', expected: '', diag: false, skip: [], to: 'public' },
     connect: { step: 'address', outcome: 'ok', url: '' }, st: null, nextId: 100,
     // What the server reports: the active SillyTavern theme and its avatar and chat style.
     stTheme: ST_THEMES[hash.st] ? hash.st : 'darklite', stAvatar: null, stChat: null,
@@ -19,6 +22,7 @@ export const state = {
         look: 'st', themeMode: 'system', accent: 'st', own: 'bubble', avatars: false, stage: 'demand',
         quotes: true, follow: true, edgeBack: true, dragSwipe: true,
         notifyDone: true, notifyFail: true, notifyAway: true, icon: 0,
+        outer: Boolean(hash.outer), outerStyle: hash.outer === 'cover' ? 'cover' : 'picture', heart: true,
     },
 };
 

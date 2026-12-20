@@ -26,7 +26,7 @@ Then open http://127.0.0.1:8130/. Pass another port as the first argument if 813
 The bar above the device is a prototype control, not part of the design:
 - **Device:** iPhone, Duo outer, Duo inner in both orientations, iPad, and iPad Split View.
 - **Appearance and text size:** iOS appearance and text size.
-- **Server and supporter:** server state and supporter state.
+- **Server, supporter and outer screen:** server state, supporter state, and what the Duo's outer screen shows. The open Duo stands beside its outer screen.
 - **Jumps:** to every screen, plus scenarios such as the keyboard, notifications and failed generation.
 - **SillyTavern settings:** SillyTavern theme (the themes SillyTavern ships with), avatar style and chat style.
 

@@ -1,9 +1,11 @@
 // HTML builders for the SillyTavern-iOS mockup. Pure functions of the shared state.
-import { icon, portrait, face, groupFace, mono, appIcon, ICON_COUNT, sceneImage, scene, defaultScene } from './art.js';
+import { icon, portrait, face, groupFace, mono, appIcon, sceneImage, scene, defaultScene } from './art.js';
 import {
     CHARS, GROUPS, CHATS, PERSONAS, PERSONA_LINKS, SERVERS, ACCOUNTS, PROFILES, PRESETS, QR_SETS, PINNED, COMMANDS, MACROS, ALL_TAGS,
     AVATAR_STYLES, CHAT_STYLES, findQR, subject, subjectId, chatsOf, latestChat, memberChars,
 } from './data.js';
+import { cameraButton, isDuo } from './outer.js';
+import { communitySheets } from './community.js';
 import { state, form, multi, route, currentChat, persona, personaFor, linkedPersonas, server, hero, stLook, stTheme, avatarStyle, chatStyle } from './state.js';
 
 export const esc = (text) => String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -257,7 +259,7 @@ export function chatPane(chat) {
           <button class="title" data-act="chats" aria-label="${s.name}, ${chat.name}. Chats, search and profile"><b>${s.name}</b><small><span>${chat.name}</span>${icon('chevD')}</small></button></div>
         <div class="tools">${f === 'wide' ? `<span class="sideswitch" role="group" aria-label="Beside the chat">${sw('stage', 'portrait', 'Show the character')}${sw('list', 'sidebar', 'Show the chat list')}${sw('off', 'wide', 'Wider text')}</span>` : ''}
           ${f === 'xl' ? `<button class="tool" data-act="toggle-stage" aria-pressed="${state.showStage}" aria-label="Show or hide the character">${icon('portrait')}</button>` : ''}
-          <button class="tool" data-act="ai" aria-label="Model and sampler">${icon('sliders')}</button></div></header>
+          ${cameraButton()}<button class="tool" data-act="ai" aria-label="Model and sampler">${icon('sliders')}</button></div></header>
       <div class="under">${searchbarHTML()}${netbar()}${linesHTML(chat)}</div>
       <section class="transcript ${chat.group || state.settings.avatars ? 'heads' : ''}" data-scroll="chat" aria-label="Messages">${transcriptHTML(chat)}</section>
       <button class="latest" data-act="latest">${icon('chevD')}Latest</button>
@@ -357,27 +359,28 @@ const SHEETS = {
     },
     settings(page) {
         if (page === 'server') return SHEETS.server();
-        const srv = server();
+        const srv = server(); const to = (name, label, sub, sheet) => link(name, label, sub, `data-act="sheet" data-sheet="${sheet}"`);
+        const outer = state.settings.outer && state.camera === 'allowed' ? { picture: 'Picture', cover: 'Book cover' }[state.settings.outerStyle] : 'Off';
         return `${head('Settings')}<div class="scroll">
           <h3>Persona</h3><div class="group"><button class="row" data-act="sheet" data-sheet="persona" data-arg="settings">${mono(persona())}<span class="grow">${persona().name}<small>${personaReason(currentChat())}</small></span>${icon('chevR', 'chev')}</button></div>
           <h3>Appearance</h3><div class="group">
             ${seg('look', 'Look', [['st', 'SillyTavern theme'], ['system', 'iOS']])}
-            ${stLook() ? `${stLink('palette', `Theme · ${stTheme().name}`, 'User Settings', 'Colours, background and fonts from your SillyTavern')}
-              ${stLink('text', `Chat style · ${CHAT_STYLES[chatStyle()]}`, 'User Settings', 'From SillyTavern')}`
-            : `${seg('themeMode', 'Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']])}
-              ${seg('own', 'Your messages', [['bubble', 'Bubble'], ['plain', 'Plain']])}`}
-            ${stLink('person', `Avatars · ${AVATAR_STYLES[avatarStyle()]}`, 'User Settings', 'From SillyTavern, for every avatar')}
-            ${seg('accent', 'Colour', [['st', stLook() ? 'Theme' : 'SillyTavern'], ['character', 'From character']])}
+            ${stLook() ? `${stLink('palette', `Theme · ${stTheme().name}`, 'User Settings')}${stLink('text', `Chat Style · ${CHAT_STYLES[chatStyle()]}`, 'User Settings')}`
+            : `${seg('themeMode', 'Theme', [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']])}${seg('own', 'Your messages', [['bubble', 'Bubble'], ['plain', 'Plain']])}`}
+            ${stLink('person', `Avatar Style · ${AVATAR_STYLES[avatarStyle()]}`, 'User Settings')}
+            ${seg('accent', 'Color', [['st', stLook() ? 'Theme' : 'SillyTavern'], ['character', 'From character']])}
             ${seg('stage', 'Character stage', [['demand', 'On demand'], ['always', 'Always']])}
-            ${toggle('avatars', 'Avatar and name on every message', 'Groups always show them')}
-            <div class="row">${icon('text')}<span class="grow">Text size<small>Follows the iOS text size setting</small></span></div></div>
-          <h3>Reading</h3><div class="group">${toggle('quotes', 'Colour quoted speech')}${toggle('follow', 'Follow the reply while it streams', 'Scrolling up pauses it')}</div>
-          <h3>Gestures</h3><div class="group">${toggle('edgeBack', 'Left edge goes back', 'The back button is always there too')}${toggle('dragSwipe', 'Drag the last reply to change swipe')}</div>
-          <h3>Server</h3><div class="group">${link('server', srv.name, `${state.net === 'online' ? 'Connected' : state.net === 'reconnecting' ? 'Reconnecting' : 'Not reachable'} · ${srv.url.replace(/^https?:\/\//, '')}`, 'data-act="sheet" data-sheet="settings" data-arg="server"')}</div>
-          <h3>Notifications</h3><div class="group">${toggle('notifyDone', 'Reply finished')}${toggle('notifyFail', 'Generation failed')}${toggle('notifyAway', 'Only when I’ve left the chat')}</div>
-          <h3>Support</h3><div class="group">${link('heart', 'Supporter extras', state.supporter ? 'On. Thank you.' : 'Optional looks. Every feature stays free.', 'data-act="sheet" data-sheet="supporter"')}</div>
-          <h3>SillyTavern</h3><div class="group">${stLink('globe', 'Open full SillyTavern', '')}${stLink('gear', 'User settings', 'User Settings')}${stLink('grid', 'Extensions', 'Extensions')}</div>
-          <p class="fine">Settings here belong to this app. Everything else, from presets to lorebooks, lives in SillyTavern and is one tap away.</p></div>`;
+            ${isDuo() ? to('portrait', 'Outer screen', outer, 'outer') : ''}
+            ${toggle('avatars', 'Show avatar and name on every message', 'Always on in groups')}
+            <div class="row">${icon('text')}<span class="grow">Text size<small>Uses the iOS text size</small></span></div></div>
+          <h3>Reading</h3><div class="group">${toggle('quotes', 'Color quoted text')}${toggle('follow', 'Auto-scroll Chat')}</div>
+          <h3>Gestures</h3><div class="group">${toggle('edgeBack', 'Swipe from the left edge to go back')}${toggle('dragSwipe', 'Drag the last reply to swipe')}</div>
+          <h3>Server</h3><div class="group">${link('server', srv.name, `${{ online: 'Connected', reconnecting: 'Reconnecting', offline: 'Not connected' }[state.net]} · ${srv.url.replace(/^https?:\/\//, '')}`, 'data-act="sheet" data-sheet="settings" data-arg="server"')}
+            ${to('checks', 'Features & compatibility', '', 'features')}</div>
+          <h3>Notifications</h3><div class="group">${toggle('notifyDone', 'Reply or image finished')}${toggle('notifyFail', 'Generation failed')}</div>
+          <h3>SillyTavern</h3><div class="group">${stLink('globe', 'Open full SillyTavern', '')}${stLink('gear', 'User Settings', 'User Settings')}${stLink('grid', 'Extensions', 'Extensions')}</div>
+          <h3>About</h3><div class="group">${to('sparkle', 'What’s New', 'Version 1.1', 'news')}${to('flag', 'Roadmap & requests', '', 'roadmap')}${to('bubble', 'Send feedback', '', 'feedback')}
+            ${to(state.supporter && state.settings.heart ? 'heartFill' : 'heart', 'Supporter extras', '', 'supporter')}</div></div>`;
     },
     server() {
         const srv = server(); const dot = state.net === 'online' ? 'ok' : state.net === 'reconnecting' ? 'mid' : 'bad';
@@ -389,20 +392,8 @@ const SHEETS = {
             <button class="row tinted" data-act="go-connect">${icon('plus')}<span class="grow">Add a server</span></button></div>
           <p class="fine">The app keeps the address and your session on this device. Your chats, characters and settings stay on the server.</p></div>`;
     },
-    supporter() {
-        const tints = Object.values(CHARS).slice(0, 6).map((c) => `<i style="background:${c.tint[0]}"></i>`).join('');
-        const icons = Array.from({ length: ICON_COUNT }, (_, i) => `<button data-act="pick-icon" data-value="${i}" aria-pressed="${state.settings.icon === i}" aria-label="App icon ${i + 1}${i ? ', supporter extra' : ', standard'}">${appIcon(i)}${i && !state.supporter ? icon('lock', 'lockmark') : ''}</button>`).join('');
-        return `${head('Supporter extras', state.sheet?.from === 'settings' ? backTo('settings') : '')}<div class="scroll">
-          <div class="pitch"><h2>Everything works without paying.</h2><p>Supporter extras are looks only. They never change what the app can do, which servers it works with, or when you get updates.</p></div>
-          <h3>What you get</h3><div class="group">
-            <div class="row tall">${icon('palette')}<span class="grow">Character colours<small>The app’s colour follows who you’re talking to, picked from their avatar. If a picture can’t be read, the standard colour stays.</small><span class="swatches">${tints}</span></span></div>
-            <div class="row tall">${icon('grid')}<span class="grow">App icons<small>The first one is the standard icon.</small><span class="icons">${icons}</span></span></div>
-            <div class="row tall">${icon('pencil')}<span class="grow">Per-character style<small>Keep a colour automatic, or set your own for one character.</small></span></div></div>
-          ${state.supporter ? '<p class="fine">Supporter extras are on. Thank you for keeping this going.</p>'
-            : `<button class="primary block" data-act="say" data-say="The purchase itself is not part of this mockup">Become a supporter</button>
-               <p class="fine">Price and purchase are handled by the App Store. <button class="inline" data-act="say" data-say="Restores an earlier purchase">Restore purchase</button></p>`}</div>`;
-    },
 };
+Object.assign(SHEETS, communitySheets({ head, backTo, toggle, link, stLink }));
 export const sheetHTML = () => SHEETS[state.sheet.name](state.sheet.arg);
 
 export function menuItems(kind, target) {
