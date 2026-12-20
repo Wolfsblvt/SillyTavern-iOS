@@ -85,10 +85,10 @@ final class ConnectedJourneyTests: XCTestCase {
         XCTAssertTrue(unread.waitForExistence(timeout: 60), "The new reply has no dot in the list. On screen: \(visibleText(app))")
         keepScreenshot(app, "Unread")
         unread.tap()
-        XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 30))
+        XCTAssertTrue(webText(app, ["From the start"]).waitForExistence(timeout: 30))
         Thread.sleep(forTimeInterval: 2)
         keepScreenshot(app, "Opened where the new part begins")
-        assertBeginsAtTheTop(webText(app, ["worth the wait"]), in: app)
+        assertBeginsAtTheTop(webText(app, ["From the start"]), in: app)
         app.buttons["Back to Chats"].tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         XCTAssertFalse(unread.exists, "The dot stayed after the chat was opened.")
@@ -755,12 +755,12 @@ final class ConnectedJourneyTests: XCTestCase {
         openNotification([], "The reply is ready.", within: 150)
 
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30))
-        XCTAssertTrue(webText(app, ["worth the wait"]).waitForExistence(timeout: 90), "The reply is not in the chat. On screen: \(visibleText(app))")
+        XCTAssertTrue(webText(app, ["The long version"]).waitForExistence(timeout: 90), "The reply is not in the chat. On screen: \(visibleText(app))")
         waitUntil(app.buttons["send"], "label == 'Send'", timeout: 30)
         Thread.sleep(forTimeInterval: 2)
         keepScreenshot(app, "Reply after a notification")
         // The reply is longer than the screen, and the notification leads to its beginning.
-        assertBeginsAtTheTop(webText(app, ["worth the wait"]), in: app)
+        assertBeginsAtTheTop(webText(app, ["The long version"]), in: app)
     }
 
     /// Work that goes on while the app is away, each part longer than iOS lets an app run in the background: a picture,
