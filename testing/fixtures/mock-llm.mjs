@@ -124,7 +124,8 @@ function drawPicture(width = 512, height = 768) {
     return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const tokenize = (text) => text.match(/\s+|[^\s]+/g) ?? [text];
+/** The long reply goes out by the paragraph. Word by word, it would take another minute and a half. */
+const tokenize = (text) => text.match(text === longReply ? /\n+|[^\n]+/g : /\s+|[^\s]+/g) ?? [text];
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 const server = http.createServer(async (req, res) => {
