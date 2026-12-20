@@ -229,3 +229,20 @@ GitHub issues, with a project board over them if useful, are the only tracker.
 **Open:** The board and its statuses, how people sign in to GitHub, who receives private feedback, and whether sending without a GitHub account is worth a small service. Creating such a GitHub App or service needs Wolf's go-ahead.
 
 **Sources:** the same [ratified return](https://github.com/Wolfsblvt/emergency-meeting/issues/1191#issuecomment-7877680035).
+
+## D24 — The character on the Duo's outer screen (2026-12-20)
+
+**Decision:** An optional setting, off by default, shows the character and their expression on the outer screen while the iPhone Duo is open. It works through the camera, as other apps on the App Store do. Without camera access the rest of the app works as before.
+
+**Why:** Wolf: "What, if we build a setting in the app, that shows the character/expression on the outer screen, while you are reading/writing?" And on apps that already do it: "we could do it too, with the same small "hack"."
+
+**How it works:** iOS 27.1 shows an app's content on the outer screen beside the open one only while [a camera session runs](https://developer.apple.com/documentation/avfoundation/registering-a-camera-capture-accessory-on-iphone-duo) and the app fills the inner screen. [CalibReader](https://apps.apple.com/us/app/calibreader-epub-reader/id6777391511) runs the camera only to keep a book's cover outside. [Shelf Conscious](https://apps.apple.com/us/app/shelf-conscious/id6826926010) and [Actually Read](https://apps.apple.com/us/app/actually-read-focus-reader/id6796197302) show a cover and ask for the camera too.
+
+**Risk:** Apple's engineers call camera use the only intended case and ask for [a visible camera preview](https://heynavid.com/blog/iphone-duo-outer-screen-camera-only/). These apps passed review, but Apple can change its mind. So nothing else in the app may depend on this setting.
+
+**Current consequence:**
+- The camera runs only while the setting is on and a chat fills the open screen. Nothing is recorded, saved or sent, and the microphone stays off. The setting says that it uses the camera.
+- Other people can see the outer screen. It shows the character, never messages.
+- A simulator has no camera. Battery use, warmth and the real behaviour need a test on a Duo.
+
+**Open:** What the outer screen looks like, and where a small camera preview goes. Both go to Wolf as a rendered design.
