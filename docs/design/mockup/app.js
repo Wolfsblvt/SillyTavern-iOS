@@ -3,6 +3,8 @@
 import { DEVICES, CHARS, GROUPS, CHATS, EARLIER, NEW_SWIPES, REPLIES, SUMMARY, PRESETS, PERSONA_LINKS, ST_THEMES, AVATAR_STYLES, CHAT_STYLES, chatById, subjectId, latestChat } from './data.js';
 import { state, form, multi, route, currentChat, personaFor, linkedPersonas, theme, hero, listShown, stLook, stTheme, avatarStyle, chatStyle } from './state.js';
 import * as V from './views.js';
+import { outerOn, outerSize, outerHTML } from './outer.js';
+import { issueList, similarHTML } from './community.js';
 import { icon, setAvatarShape } from './art.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -13,6 +15,11 @@ let app; let live = null; let drag = null; let pressTimer = null; let toastTimer
 const scrolls = {};
 
 // ---------- Prototype controls (outside the design) ----------
+const outerNow = () => (state.camera === 'denied' ? 'denied' : state.settings.outer && state.camera === 'allowed' ? state.settings.outerStyle : 'off');
+function setOuter(value) {
+    state.camera = value === 'denied' ? 'denied' : 'allowed'; state.settings.outer = value === 'picture' || value === 'cover';
+    if (state.settings.outer) state.settings.outerStyle = value;
+}
 function buildLab() {
     const seg = (key, options, current) => `<span class="seg" role="group">${Object.entries(options).map(([value, label]) =>
         `<button data-set="${key}" data-value="${value}" aria-pressed="${String(current) === value}">${label}</button>`).join('')}</span>`;
@@ -24,13 +31,14 @@ function buildLab() {
       <div class="ctl"><span>iOS text size</span>${seg('ts', { m: 'Default', l: 'Large', xl: 'Accessibility' }, state.ts)}</div>
       <div class="ctl"><span>Server</span>${seg('net', { online: 'Online', reconnecting: 'Reconnecting', offline: 'Offline' }, state.net)}</div>
       <div class="ctl"><span>Supporter</span>${seg('supporter', { false: 'Off', true: 'On' }, state.supporter)}</div>
-      <div class="ctl"><span>Go to</span>${go('home', 'Chats')}${go('library', 'Library')}${go('profile', 'Profile')}${go('chat', 'Conversation')}${go('newchat', 'New chat')}${go('group', 'Group')}${go('persona', 'Persona')}${go('persona-ask', 'Several personas')}${go('settings', 'Settings')}${go('st', 'Full SillyTavern')}${go('connect', 'Connection setup')}</div>
+      <div class="ctl"><span>Go to</span>${go('home', 'Chats')}${go('library', 'Library')}${go('profile', 'Profile')}${go('chat', 'Conversation')}${go('newchat', 'New chat')}${go('group', 'Group')}${go('persona', 'Persona')}${go('persona-ask', 'Several personas')}${go('settings', 'Settings')}${go('outer', 'Outer screen')}${go('features', 'Features')}${go('news', 'What’s New')}${go('roadmap', 'Roadmap')}${go('feedback', 'Feedback')}${go('supporter', 'Supporter extras')}${go('st', 'Full SillyTavern')}${go('connect', 'Connection setup')}</div>
       <div class="ctl"><span>Try</span>${act('keyboard', 'Keyboard', state.keyboard)}${act('notify-done', 'Notification: reply')}${act('notify-failed', 'Notification: failed')}${act('fail-next', 'Fail the next reply', state.failNext)}</div>
+      <div class="ctl"><span>Outer screen</span>${seg('outer', { off: 'Off', picture: 'Picture', cover: 'Book cover', denied: 'No camera access' }, outerNow())}</div>
       <div class="ctl"><span>Setup result</span>${seg('outcome', { ok: 'Connects', unreachable: 'Unreachable', refused: 'Refused' }, state.connect.outcome)}</div>
       <div class="ctl"><span>SillyTavern theme</span>${seg('stTheme', Object.fromEntries(Object.entries(ST_THEMES).map(([k, v]) => [k, v.name])), state.stTheme)}</div>
       <div class="ctl"><span>ST avatars</span>${seg('stAvatar', { theme: 'From theme', ...AVATAR_STYLES }, state.stAvatar ?? 'theme')}</div>
       <div class="ctl"><span>ST chat style</span>${seg('stChat', { theme: 'From theme', ...CHAT_STYLES }, state.stChat ?? 'theme')}</div>
-      <p class="note"><strong>Ratified design reference.</strong> Synthetic content and placeholder art. Icons stand in for SF Symbols, the keyboard is illustrative, and “Full SillyTavern” shows a stand-in for the live page.</p>`;
+      <p class="note"><strong>Ratified design reference.</strong> Synthetic content and placeholder art. Versions, requests and prices are examples. Icons stand in for SF Symbols, the keyboard is illustrative, and “Full SillyTavern” shows a stand-in for the live page.</p>`;
 }
 $('#lab').addEventListener('click', (event) => {
     const set = event.target.closest('[data-set]');
@@ -38,6 +46,7 @@ $('#lab').addEventListener('click', (event) => {
         const { set: key, value } = set.dataset;
         if (key === 'supporter') { state.supporter = value === 'true'; if (!state.supporter) { state.settings.accent = 'st'; state.settings.icon = 0; } }
         else if (key === 'outcome') state.connect.outcome = value;
+        else if (key === 'outer') setOuter(value);
         else if (key === 'stAvatar' || key === 'stChat') state[key] = value === 'theme' ? null : value;
         else state[key] = value;
         if (key === 'device') { settle(); deviceDefaults(); mount(); return; }
@@ -52,7 +61,7 @@ $('#lab').addEventListener('click', (event) => {
     if (lab === 'notify-failed') notify('failed');
     if (lab === 'fail-next') { state.failNext = !state.failNext; buildLab(); toast(state.failNext ? 'The next reply will fail' : 'Replies work again'); }
 });
-const writeHash = () => history.replaceState(null, '', `#${new URLSearchParams({ device: state.device, theme: state.system, ts: state.ts, st: state.stTheme })}`);
+const writeHash = () => history.replaceState(null, '', `#${new URLSearchParams({ device: state.device, theme: state.system, ts: state.ts, st: state.stTheme, ...(['picture', 'cover'].includes(outerNow()) ? { outer: outerNow() } : {}) })}`);
 
 function deviceDefaults() {
     state.keyboard = false; state.collapsed = false;
@@ -93,12 +102,28 @@ function mount() {
 }
 
 function fit() {
-    const d = DEVICES[state.device]; const bench = $('#bench');
-    const scale = Math.min(1, (bench.clientWidth - 36) / (d.w + 20), (bench.clientHeight - 36) / (d.h + 20));
+    const d = DEVICES[state.device]; const bench = $('#bench'); const o = outerSize();
+    const across = d.w + 20 + (state.device.startsWith('duo-in') ? 56 + o.w : 0); const down = Math.max(d.h + 20, state.device === 'duo-in' ? o.h + 60 : 0);
+    const scale = Math.min(1, (bench.clientWidth - 36) / across, (bench.clientHeight - 36) / down);
     host.style.transform = `scale(${scale})`;
-    Object.assign($('#fit').style, { width: `${(d.w + 20) * scale}px`, height: `${(d.h + 20) * scale}px` });
+    Object.assign($('#outside').style, { left: `${(d.w + 56) * scale}px`, transform: `scale(${scale})` });
+    Object.assign($('#fit').style, { width: `${across * scale}px`, height: `${down * scale}px` });
 }
 addEventListener('resize', fit);
+
+// The second screen. The new picture fades in over the old one, so a change of expression reads as one.
+function renderOuter() {
+    const frame = $('#outside'); frame.hidden = !state.device.startsWith('duo-in'); if (frame.hidden) return;
+    const screen = $('#outer'); const { w, h } = outerSize(); const on = outerOn(); const chat = currentChat();
+    for (const [k, v] of [['--w', w], ['--h', h], ['--r', 40]]) screen.style.setProperty(k, `${v}px`);
+    if (!$('.oscreen', screen)) screen.innerHTML = '<div class="oscreen"><i class="lens"></i></div>';
+    const view = $('.oscreen', screen); view.dataset.on = on; view.dataset.lying = w > h;
+    const key = on ? [V.stageChar(chat).name, chat.expr, state.settings.outerStyle].join('|') : '';
+    if (view.dataset.key === key) return;
+    view.dataset.key = key; const old = $$('.olayer', view);
+    if (on) view.insertAdjacentHTML('beforeend', `<div class="olayer in">${outerHTML(chat)}</div>`);
+    old.forEach((el) => { if (reduced()) el.remove(); else { el.classList.add('out'); setTimeout(() => el.remove(), 420); } });
+}
 
 function flags() {
     const d = DEVICES[state.device]; const chat = state.mode === 'app' ? currentChat() : null;
@@ -124,6 +149,7 @@ function flags() {
     }
     app.style.setProperty('--st-shadow-w', `${t.shadowW}px`); app.style.setProperty('--st-blur-px', `${t.blur}px`);
     app.style.setProperty('--st-solid', solid(t.chatTint)); app.style.setProperty('--st-panel', solid(t.blurTint));
+    renderOuter();
     const send = $('.send', app); if (send) send.setAttribute('aria-label', state.generating ? 'Stop' : 'Send');
 }
 
@@ -158,6 +184,7 @@ function renderStage() {
     $('.stage', app).innerHTML = V.stageHTML(chat);
     $('.nav .ava', app).innerHTML = V.avatarOf(subjectId(chat), chat.expr);
     $('.pane.chat', app).dataset.art = V.stageChar(chat).sprites ? 'sprite' : 'card';
+    renderOuter();
 }
 const renderUnder = () => { const el = $('.under', app); if (el) el.innerHTML = V.searchbarHTML() + V.netbar() + V.linesHTML(currentChat()); };
 
@@ -218,6 +245,7 @@ function go(target) {
     if (target === 'persona') { openChat('climb'); openSheet('persona', 'chats'); }
     if (target === 'persona-ask') { delete PERSONA_LINKS.chats.hill; openChat('hill'); }
     if (target === 'settings') openSheet('settings');
+    if (['outer', 'features', 'news', 'roadmap', 'feedback', 'supporter'].includes(target)) { openSheet('settings'); openSheet(target); }
     if (target === 'st') enterST('');
     if (target === 'connect') enterConnect();
 }
@@ -268,6 +296,11 @@ function openSheet(name, arg) {
     overlay.insertAdjacentHTML('beforeend', `<div class="sheet s-${name}" role="dialog" aria-modal="true">${V.sheetHTML()}</div>`);
     if (was) return;
     requestAnimationFrame(() => overlay.classList.add('open'));
+}
+// iOS's own question, with the reason the app gives.
+function askCamera() {
+    $('.overlay', app).insertAdjacentHTML('beforeend', `<div class="alert" role="alertdialog" aria-modal="true" aria-label="Camera access"><div><b>“SillyTavern” Would Like to Access the Camera</b>
+      <p>iOS requires the camera to show content on the outer screen. Video is not recorded.</p><div class="abtns"><button data-act="camera-answer" data-value="denied">Don’t Allow</button><button data-act="camera-answer" data-value="allowed">Allow</button></div></div></div>`);
 }
 function refreshSheet() {
     const el = $('.sheet', app); if (!el || !state.sheet) return;
@@ -451,6 +484,11 @@ host.addEventListener('input', (event) => {
     if (t.dataset.range === 'temp') { state.temp = t.value; t.nextElementSibling.textContent = Number(state.temp).toFixed(2); }
     if (key === 'query' || key === 'libQuery') { state[key] = t.value; updateResults(); }
     if (key === 'url') state.connect.url = t.value;
+    if (key === 'issues') { state.issueQuery = t.value; $('.issues', app).innerHTML = issueList(t.value); }
+    if (t.dataset.fb) {
+        state.fb[t.dataset.fb] = t.value; if (t.dataset.fb === 'title') $('.similar', app).innerHTML = similarHTML();
+        $('[data-act="fb-preview"]', app).disabled = !(state.fb.title.trim() || state.fb.what.trim());
+    }
     if (key === 'insearch') { state.search.q = t.value.trim(); state.search.at = 0; renderTranscript(); }
 });
 host.addEventListener('focusin', (event) => { if (event.target.matches('.composer textarea') && !state.keyboard) setKeyboard(true); });
@@ -527,6 +565,21 @@ const ACTIONS = {
     'persona-none': () => { state.persona = PERSONA_LINKS.fallback ?? state.persona; closeOverlay(); render(); },
     'pick-server': (el) => { state.server = el.dataset.value; refreshSheet(); toast('Switching server reloads your chats from there'); },
     'pick-icon': (el) => { const i = Number(el.dataset.value); if (i && !state.supporter) { toast('That icon is a supporter extra'); return; } state.settings.icon = i; refreshSheet(); },
+    // Switching the outer screen on asks for the camera the first time.
+    'outer-toggle': () => {
+        if (!state.settings.outer && state.camera === 'ask') { askCamera(); return; }
+        state.settings.outer = !state.settings.outer; buildLab(); applySettings();
+    },
+    'camera-answer': (el) => { $('.alert', app)?.remove(); state.camera = el.dataset.value; state.settings.outer = state.camera === 'allowed'; buildLab(); applySettings(); },
+    'camera-allow': () => { state.camera = 'allowed'; state.settings.outer = true; buildLab(); applySettings(); },
+    sample: (el) => { state.sample[el.dataset.key] = el.dataset.key === 'icon' ? Number(el.dataset.value) : el.dataset.value; refreshSheet(); },
+    buy: () => { state.supporter = true; state.settings.icon = state.sample.icon; buildLab(); applySettings(); },
+    'fb-start': (el) => { state.fb.kind = el.dataset.value; openSheet('feedback'); },
+    'fb-set': (el) => { state.fb[el.dataset.key] = el.dataset.value; if (el.dataset.key === 'kind') state.fb.to = el.dataset.value === 'other' ? 'private' : 'public'; refreshSheet(); },
+    'fb-diag': () => { state.fb.diag = !state.fb.diag; refreshSheet(); },
+    'fb-skip': (el) => { const f = state.fb; const k = el.dataset.value; f.skip = f.skip.includes(k) ? f.skip.filter((x) => x !== k) : [...f.skip, k]; refreshSheet(); },
+    'fb-preview': () => openSheet('feedback-preview'),
+    'fb-send': () => { const open = state.fb.to === 'public'; closeOverlay(); toast(open ? 'Opens the issue on GitHub, filled in' : 'Message sent'); },
     'pick-speaker': (el) => { state.speaker = el.dataset.value; closeOverlay(); renderDock(); },
     'go-connect': enterConnect,
     'retry-net': () => { state.net = 'reconnecting'; buildLab(); render(); refreshSheet(); setTimeout(() => { state.net = 'online'; buildLab(); if (state.mode === 'app') { render(); refreshSheet(); } toast('Connected again'); }, 1400); },
